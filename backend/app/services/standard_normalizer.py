@@ -8,7 +8,9 @@ segments.  Replacing every ``O`` in a string would corrupt identifiers such as
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import Iterable
 
 
@@ -62,9 +64,13 @@ def _numeric_ocr_fix(value: str) -> str:
 
 
 def _normalize_code_punctuation(value: str) -> str:
-    return value.translate(
+    value = value.translate(
         str.maketrans({"／": "/", "－": "-", "–": "-", "—": "-", "﹣": "-", "　": " "})
     )
+    # Provincial codes are printed as "DB11/ 1026-2013" or "DBJ61/T 93-2014";
+    # a space after the province slash must not split the code.
+    value = re.sub(r"(?<=\d)/\s*T\s+(?=\d)", "/T", value, flags=re.IGNORECASE)
+    return re.sub(r"(?<=\d)/\s+(?=\d)", "/", value)
 
 
 def _format_prefix(value: str) -> str:
@@ -277,3 +283,82 @@ def iter_reference_parts(text: str | None) -> Iterable[tuple[str, ParsedStandard
         name = clean_standard_name(name_match[-1].group("name")) if name_match else ""
         edition = parse_edition(raw[max(0, position - 40) : position + len(code.raw) + 80])
         yield name, code, edition
+
+
+def expand_year(year: str | None) -> str | None:
+    """Older catalogues print 1990s editions as two digits (CJJ 46-91)."""
+
+    if year and len(year) == 2 and year.isdigit():
+        return f"19{year}"
+    return year
+
+
+def code_year_aliases(code: str | None) -> set[str]:
+    """Return the code plus its conservative two/four-digit 19xx year alias."""
+
+    normalized = normalize_standard_code(code)
+    aliases = {normalized} if normalized else set()
+    parsed = parse_standard_code(code)
+    if parsed is None or parsed.year is None:
+        return aliases
+    if len(parsed.year) == 4 and parsed.year.startswith("19"):
+        aliases.add(f"{parsed.prefix} {parsed.serial}-{parsed.year[2:]}")
+    elif len(parsed.year) == 2:
+        aliases.add(f"{parsed.prefix} {parsed.serial}-19{parsed.year}")
+    return aliases
+
+
+def prefix_family(prefix: str | None) -> str:
+    """Group a mandatory prefix with its recommended form (GB, GB/T; JGT, JG/T)."""
+
+    value = (prefix or "").upper()
+    value = value.replace("/T", "")
+    if len(value) >= 3 and value.endswith("T") and "/" not in value:
+        value = value[:-1]
+    return value
+
+
+def code_identity(code: str | None) -> tuple[str, str, str | None] | None:
+    """Prefix family, serial and four-digit year; None when unparsable."""
+
+    parsed = parse_standard_code(code)
+    if parsed is None:
+        return None
+    return prefix_family(parsed.prefix), parsed.serial, expand_year(parsed.year)
+
+
+_REVISION_NOTE_RE = re.compile(r"[(（][^()（）]*(?:修订|修改|版)[^()（）]*[)）]")
+
+
+def comparable_name(name: str | None) -> str:
+    """Name key for cross-source identity checks, not for storage or search.
+
+    Revision notes such as （2026年局部修订）, full/half-width punctuation,
+    whitespace and the 规范/标准/规程 suffix differ between catalogues for the
+    same document.
+    """
+
+    value = _REVISION_NOTE_RE.sub("", clean_standard_name(name))
+    value = unicodedata.normalize("NFKC", value)
+    value = "".join(char for char in value if char.isalnum()).casefold()
+    # Revisions routinely rename “规范” to “标准” (or “规程”) under one code.
+    return re.sub(r"(?<=.{2})(?:规范|标准|规程)$", "", value)
+
+
+def names_compatible(left: str | None, right: str | None) -> bool:
+    """True when two catalogue titles plausibly name the same document.
+
+    Only used once the code identity already matches: equal keys, one title
+    containing the other (a region prefix or part title), or a near-identical
+    spelling (设施/装置, 泄漏/泄露).
+    """
+
+    a, b = comparable_name(left), comparable_name(right)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    shorter, longer = sorted((a, b), key=len)
+    if len(shorter) >= 4 and shorter in longer:
+        return True
+    return min(len(a), len(b)) >= 6 and SequenceMatcher(None, a, b).ratio() >= 0.85

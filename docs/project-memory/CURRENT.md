@@ -21,13 +21,13 @@
 
 ## 数据快照
 
-- as_of: `2026-10-31T09:19:27+08:00`
+- as_of: `2026-11-11T23:30:00+08:00`
 - verification: `production_readonly_verified`
-- evidence: 公网 `/api/stats`、`/api/health`、`/api/sync/status`；本轮未触发同步或写入验收。
+- evidence: 公网 `/api/stats`、`/api/health`，逐条读取 `/api/standards/{id}` 全量扫描（1865 条）；120 条 unknown 逐条对照生产同号记录与 CSRES 实时搜索（只读，未写生产）。
 
-- 公开总数1809；1240 current、386 unknown、0 conflict，最近发布时间 `2026-10-30T15:51:39.185094Z`。
-- status/database=ok，data=degraded，unknown_rate=0.2134、latest_sync_failure_rate=0.0；最近同步 id=68、source=csres、status=success、found=25、inserted=25，samr/mohurd/openstd/soujianzhu 仍为 never。
-- 数据质量仍不能称为完全健康；未确认率超过健康阈值。本轮不触发批量同步，不以发布部署代替全库来源治理。
+- 公开总数1865；1513 current、23 upcoming、209 abolished、120 unknown（6.43%）、0 conflict；data 仍为 degraded（阈值 5%）。
+- 120 条 unknown 全部 `unverified`，116 条来自搜建筑目录、4 条来自 Excel 目录，证据只有无状态的搜建筑行。原因分布：39 条为已确定记录的重复行（18 条缺版次、21 条 GB 与 GB/T）；约 30 条 CSRES 有结果但匹配失败（14 条两位年份、7 条名称注记/错字触发 `name_conflict`、其余为前缀变体与省级编号解析断裂）；49 条 CSRES 查无（20 条 CCC/CNC 认证实施规则、12 条“建标”、11 条地方标准及 RFJ/JTS/DD/SPM 等）。
+- 修复见 [ADR-0009](decisions/ADR-0009-statusless-duplicate-folding.md)（已实现、测试通过、未部署）；离线重放预计 unknown 降至约 53 条（≈2.9%），以部署后定时发布结果为准。
 
 ## 当前行为不变量
 

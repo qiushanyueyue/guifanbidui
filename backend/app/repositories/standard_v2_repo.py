@@ -11,6 +11,8 @@ from app.models.enums import StandardStatus, normalize_status
 from app.models.models import StandardV2Model, StandardV2SourceModel
 from app.repositories.standard_repo import contains_pattern
 from app.services.standard_normalizer import (
+    code_year_aliases,
+    expand_year,
     normalize_standard_code,
     normalized_name,
     parse_edition,
@@ -61,15 +63,21 @@ class StandardV2Repo:
     @classmethod
     def _code_matches(cls, db: Session, code: str, limit: int) -> list[StandardV2Model]:
         """Share exact/GB alias ordering and edition preference across read paths."""
-        queries = [cls._published(db).filter(
-            StandardV2Model.normalized_code == normalize_standard_code(code)
-        )]
+        normalized = normalize_standard_code(code)
+        queries = [cls._published(db).filter(StandardV2Model.normalized_code == normalized)]
+        year_aliases = code_year_aliases(code) - {normalized}
+        if year_aliases:
+            # CJJ 46-91 and CJJ 46-1991 are the same edition.
+            queries.append(cls._published(db).filter(StandardV2Model.normalized_code.in_(year_aliases)))
         parsed = parse_standard_code(code)
         if parsed is not None and parsed.year and parsed.prefix in {"GB", "GB/T"}:
+            years = {parsed.year, expand_year(parsed.year)}
+            if len(parsed.year) == 4 and parsed.year.startswith("19"):
+                years.add(parsed.year[2:])
             queries.append(cls._published(db).filter(
                 StandardV2Model.standard_prefix == ("GB/T" if parsed.prefix == "GB" else "GB"),
                 StandardV2Model.standard_number == parsed.serial,
-                StandardV2Model.standard_year == parsed.year,
+                StandardV2Model.standard_year.in_(years),
             ))
         if parsed is not None and not parsed.year:
             # Year-less citations ("GB 55015") match the series by prefix and

@@ -349,3 +349,12 @@
 - result: 发布质量门通过并提交（`publication=committed`，无环、无反向年代），自 2026-10-31 起积压的暂存证据一并发布。公开数据 1865 条：1513 current、23 upcoming、209 abolished、120 unknown、0 conflict；unknown_rate 0.0643（此前 384 条、约 21%）。本批 CSRES found=25、failed=0。
 - evidence: 工作流三步全部 success；公网 `/api/stats`、`/api/health`。
 - remaining_risk: unknown_rate 仍高于 5% 健康阈值，data 仍为 degraded；未解决隔离记录 910 条（含新增的 `relation_direction_unknown` 复核项），待按原因分类复核。
+
+## 2026-11-12 剩余 unknown 归因与重复行合并
+
+- event_id: `2026-11-12-statusless-duplicates`
+- status: tested
+- scope: `publish_staging` 分组合并与名称兼容、`verify_v2_csres._best_exact`、编号解析与按编号查询、引用匹配年份等价。新增 [ADR-0009](decisions/ADR-0009-statusless-duplicate-folding.md)。
+- result: 120 条 unknown 中 39 条是已确定记录的无状态重复行（缺版次或 GB/GB/T），约 30 条因两位年份、前缀变体、省级编号斜杠空格或名称修订注记未能匹配 CSRES，49 条 CSRES 确实没有。现无状态分组在唯一有状态同身份分组存在且名称兼容时并入；CSRES 匹配认两位年份与同前缀族；名称兼容时发布状态（错字级差异标 `needs_review`）。Excel 审计第 1545 行 `DB1331/T 001-2021` 因此由不可解析变为有编号规范，审计回归期望相应由 171/14/13/230 调整为 170/13/12/229。
+- evidence: 后端 250 项通过（新增 18 项）；以生产 120 条及其 CSRES 实时结果离线重放，unknown 120 → 55，其中 2 条（DB 11/1026、DBJ 61/T93）为解析修复前抓取，实时复测已能匹配，预计约 53 条。
+- remaining_risk: 未部署；被并入记录的旧 ID 会消失；28 条需随每日 unknown 轮转逐步复核；剩余约 53 条需官方或其他来源（CCC/CNC、建标、地方标准）。

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.services.standard_normalizer import normalize_standard_code, normalized_name
+from app.services.standard_normalizer import expand_year, normalize_standard_code, normalized_name
 from app.services.business_conclusion import business_conclusion, revision_requirement
 
 
@@ -30,7 +30,8 @@ def _code_family(code: str) -> tuple[str, str, str | None]:
         return "", "", None
     head, _, tail = canonical.partition(" ")
     number, sep, year = tail.rpartition("-")
-    return head.replace("/T", ""), number if sep else tail, year if sep else None
+    # CJJ 46-91 and CJJ 46-1991 cite the same edition.
+    return head.replace("/T", ""), number if sep else tail, expand_year(year) if sep else None
 
 
 def assess_standard_match(

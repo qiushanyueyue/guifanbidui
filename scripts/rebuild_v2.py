@@ -126,6 +126,7 @@ def main() -> int:
                 - db.query(StandardV2Model).count()
                 - db.query(NormativeDocumentModel).count(),
             ),
+            "statusless_duplicates_folded": result.merged_duplicates,
             "legacy_only": 0,
             "single_source": verification_counts.get("single_source", 0),
             "cross_verified": verification_counts.get("cross_verified", 0),

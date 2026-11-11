@@ -1,6 +1,6 @@
 # 项目记忆索引
 
-> `last_updated: 2026-11-11`
+> `last_updated: 2026-11-12`
 > 本文件是跨对话的紧凑入口，不替代实时核验。启动顺序见 [`AGENTS.md`](AGENTS.md)。
 
 ## 当前一句话
@@ -9,7 +9,7 @@
 
 ## 当前关键事实
 
-- 生产与数据快照：见 [`docs/project-memory/CURRENT.md`](docs/project-memory/CURRENT.md)，快照日期 `2026-10-31`。
+- 生产与数据快照：见 [`docs/project-memory/CURRENT.md`](docs/project-memory/CURRENT.md)，数据快照日期 `2026-11-11`。
 - CSRES 来源修复已通过 PR #3 合并，功能提交 `0b2f924` 在 Vercel Ready，正式域名和公开 API 回归通过；PR/分支/main 三组 CI 全绿。自然生产同步与实际关系重建仍待核验，后续文档提交不改变功能。
 - 2026-10-31只读生产复核：1809条；1240 current、386 unknown、0 conflict。服务和数据库正常，但 `data=degraded`；CSRES 最近批次成功，其他来源仍为 never，不得称数据管线完全健康。
 - 第一批后端147项、前端14项、lint/build，隔离 SQLite/PostgreSQL 迁移与黄金案例通过；GitHub 三组 CI 全部通过，main 要求三项检查，管理员也执行。CSRES 修复后本地后端176项通过；本轮 CI/部署证据见 CURRENT。
@@ -26,6 +26,7 @@
 ## 不可忘记的风险
 
 - 发布质量门（ADR-0007）生效；2026-11-11 修复查询时关系丢失方向后定时发布恢复，unknown 降至 120 条（6.4%），仍高于 5% 阈值；未解决隔离 910 条待复核。
+- 120 条 unknown 归因：39 条为已确定记录的无状态重复行，约 30 条为编号/名称写法匹配失败，49 条 CSRES 确实没有（CCC/CNC、建标、地方标准等）。合并与等价匹配见 [ADR-0009](docs/project-memory/decisions/ADR-0009-statusless-duplicate-folding.md)，已测试未部署。
 - 来源失败不得记成 `miss`/`not_found`：查新返回 `source_unavailable`（30 分钟负缓存）；编号缺年份多版本返回 `ambiguous`，只给名称或缺年份命中已停用无替代记录返回 `version_unconfirmed`（ADR-0008）。
 - 2026-10-24 安全审查：公开 GitHub 历史仍含一处早期硬编码的 DeepSeek 风格密钥候选。当前树与本次 PR 未检出，但不能视为未泄露；应按真实凭据处理，立即轮换，并以受控流程清理所有分支历史。GitHub Secret Scanning 当前关闭。
 - 查询时复核已部署为 CSRES 搜索页优先（详情页12–20秒、搜索页约3秒），搜索页不含替代关系，替代关系仍靠定时同步详情页刷新；搜建筑当前返回真人验证页，按自动化取证不可用处理且不得绕过。人工可在浏览器处理验证，但当前服务端查询不会复用该人工会话。

@@ -14,7 +14,7 @@ from app.models.enums import StandardStatus, VerificationLevel
 from app.models.models import LiveLookupAttemptModel, StandardModel, StandardV2Model, StandardV2SourceModel
 from app.repositories.standard_repo import StandardRepo
 from app.repositories.standard_v2_repo import StandardV2Repo
-from app.services.standard_normalizer import normalize_standard_code, normalized_name, parse_standard_code
+from app.services.standard_normalizer import expand_year, normalize_standard_code, normalized_name, parse_standard_code
 from app.sources import SourceError, SourceRecord
 from app.sources.base import HttpSource, NotFound, SourceNotConfigured
 from app.sync.orchestrator import _upsert_source_row, build_source
@@ -292,7 +292,7 @@ def _code_family(code: str | None) -> tuple[str, str, str | None]:
     parsed = parse_standard_code(code)
     if parsed is None:
         return "", "", None
-    return parsed.prefix.replace("/T", ""), parsed.serial, parsed.year
+    return parsed.prefix.replace("/T", ""), parsed.serial, expand_year(parsed.year)
 
 
 def _discovery_match(record: SourceRecord, *, code: str | None, name: str | None) -> bool:

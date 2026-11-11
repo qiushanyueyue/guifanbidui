@@ -16,7 +16,13 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.models.base import SessionLocal  # noqa: E402
 from app.models.models import StandardV2Model, StagingStandardModel, SyncCheckpointModel, SyncRunModel  # noqa: E402
-from app.services.standard_normalizer import normalize_standard_code, normalized_name, parse_standard_code  # noqa: E402
+from app.services.standard_normalizer import (  # noqa: E402
+    code_identity,
+    code_year_aliases,
+    names_compatible,
+    normalize_standard_code,
+    normalized_name,
+)
 from app.sources.base import ParseError, SourceError  # noqa: E402
 from app.sources.csres import CsresSource, SEARCH_URL  # noqa: E402
 from app.sync.v2_pipeline import stage_record  # noqa: E402
@@ -47,14 +53,20 @@ def unknown_resume_start(codes: list[str], last_code: str | None) -> int:
 def _best_exact(records, code: str, expected_name: str):
     exact = [row for row in records if row.normalized_code == code]
     if not exact:
-        identity = parse_standard_code(code)
-        if identity is None or identity.prefix not in {"GB", "GB/T"} or not identity.year:
+        aliases = code_year_aliases(code)
+        # Older catalogues print 1990s editions as two digits (CJJ 46-91).
+        exact = [row for row in records if row.normalized_code in aliases]
+    if not exact:
+        identity = code_identity(code)
+        if identity is None or not identity[2]:
             return None
+        # A prefix variant (GB -> GB/T after the 2017 consolidation, JGT ->
+        # JG/T, DB -> DB/T) with the same serial and year. Outside the GB
+        # family the title must also agree, since the prefix is all we have.
         exact = [
             row for row in records
-            if (other := parse_standard_code(row.normalized_code)) is not None
-            and other.prefix == ("GB/T" if identity.prefix == "GB" else "GB")
-            and (other.serial, other.year) == (identity.serial, identity.year)
+            if code_identity(row.normalized_code) == identity
+            and (identity[0] == "GB" or names_compatible(row.name, expected_name))
         ]
         if not exact:
             return None
