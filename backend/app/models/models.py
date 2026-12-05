@@ -383,3 +383,22 @@ class StandardChunkModel(Base):
     content = Column(Text, nullable=True)
     embedding_ref = Column(String(300), nullable=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
+
+
+class StandardIntakeModel(Base):
+    __tablename__ = "standard_intake"
+    __table_args__ = (
+        UniqueConstraint("code", "name_key", name="uq_standard_intake_identity"),
+        Index("ix_standard_intake_queue", "status", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(120), nullable=False)
+    name = Column(String(160), nullable=False)
+    name_key = Column(String(160), nullable=False)
+    status = Column(String(25), nullable=False, default="queued")
+    attempts = Column(Integer, nullable=False, default=0)
+    reason = Column(String(30), nullable=True)
+    evidence_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
+    updated_at = Column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)

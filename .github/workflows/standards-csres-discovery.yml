@@ -1,0 +1,36 @@
+name: CSRES new standards discovery
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standards-v2-sync
+  cancel-in-progress: false
+
+jobs:
+  discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Read-only recent additions preview
+        if: vars.ENABLE_CSRES_DISCOVERY != 'true'
+        run: python scripts/discover_csres_new.py --pages 2 --limit 10
+      - name: Stage exact detail matches and publish through the existing quality gate
+        if: vars.ENABLE_CSRES_DISCOVERY == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          STANDARDS_DATASET: v2
+        run: |
+          python scripts/migrate_v2.py
+          python scripts/discover_csres_new.py --pages 2 --limit 10 --stage
+          python scripts/rebuild_v2.py
