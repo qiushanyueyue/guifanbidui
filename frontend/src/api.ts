@@ -158,7 +158,26 @@ export interface Stats {
     conflict: number;
 }
 
+export interface VerificationCoverage {
+    sites: { name: string; count: number; last_checked: string; }[];
+    verified_total: number;
+    reference_only: number;
+    conflicts: number;
+}
+
 export const api = {
+    getVerificationCoverage: async (signal?: AbortSignal): Promise<VerificationCoverage> => {
+        const response = await http.get('/verification-coverage', { signal });
+        return response.data;
+    },
+    isStandardIntakeEnabled: async (signal?: AbortSignal): Promise<boolean> => {
+        const response = await http.get('/standard-intake/capability', { signal });
+        return response.data.enabled === true;
+    },
+    requestStandardIntake: async (code: string, name: string): Promise<{status: 'queued' | 'already_requested' | 'already_listed'}> => {
+        const response = await http.post('/standard-intake', { code, name });
+        return response.data;
+    },
     extractStandards: async (text: string): Promise<StandardInfo[]> => {
         const response = await http.post(`/extract`, { text });
         return response.data.standards;

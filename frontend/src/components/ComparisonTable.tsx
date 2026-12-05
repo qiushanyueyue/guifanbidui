@@ -1,3 +1,4 @@
+import { hasCsresEvidence, verificationNote } from '../utils/verificationNote';
 import React, { useState } from 'react';
 import { api, isInactiveStatus, isMatchedResult, isUnresolvedLookup, STATUS_NOT_TRANSFERABLE, statusLabel, type LookupState, type StandardInfo, type SearchResult, type Stats } from '../api';
 import { StandardDetailModal } from './StandardDetailModal';
@@ -58,6 +59,15 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
     const [feedbackStandard, setFeedbackStandard] = useState<{ name: string, code: string } | null>(null);
     const [filter, setFilter] = useState<'all' | 'issues' | 'obsolete' | 'update' | 'not_found'>('all');
     const [emptyDraft, setEmptyDraft] = useState({ name: '', code: '' });
+
+    const [intakeEnabled, setIntakeEnabled] = useState(false);
+    React.useEffect(() => {
+        const controller = new AbortController();
+        api.isStandardIntakeEnabled(controller.signal)
+            .then(enabled => { if (!controller.signal.aborted) setIntakeEnabled(enabled); })
+            .catch(() => { if (!controller.signal.aborted) setIntakeEnabled(false); });
+        return () => controller.abort();
+    }, []);
 
     // checkStandard logic REMOVED (moved to App.tsx)
 
@@ -224,6 +234,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                     ) : visibleStandards.map(({ standard: std, index }) => (
                             <StandardRowControlled
                                 key={getResultKey(std)}
+                                intakeEnabled={intakeEnabled}
                                 index={index + 1}
                                 standard={std}
                                 resultStatus={resultsMap[getResultKey(std)]}
@@ -237,6 +248,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                 </tbody>
             </table>
             </div>
+            <p className="reference-match-legend"><span className="reference-match-swatch" aria-hidden="true" />浅绿：人工确认收录，非工标网核验，仅供参考。</p>
 
             <div className="results-note" aria-label="查新说明">
                 <strong>说明</strong>
@@ -269,6 +281,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
 };
 
 interface StandardRowControlledProps {
+    intakeEnabled: boolean;
     index: number;
     standard: StandardInfo;
     resultStatus: LookupState | undefined;
@@ -279,7 +292,7 @@ interface StandardRowControlledProps {
     onFeedback: () => void;
 }
 
-const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, standard, resultStatus, onCheck, onViewDetail, onRemove, onUpdate, onFeedback }) => {
+const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEnabled, index, standard, resultStatus, onCheck, onViewDetail, onRemove, onUpdate, onFeedback }) => {
     const result = isMatchedResult(resultStatus) ? resultStatus : null;
     const unresolved = isUnresolvedLookup(resultStatus) ? resultStatus : null;
     const isLoading = resultStatus === 'loading';
@@ -311,6 +324,8 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
         || isConsistent.includes('版本')
         || isConsistent.includes('修订版')
         || isConsistent.includes('年份');
+    const sourceNote = result && verificationNote(result.sources || [], Boolean(result.source_conflict));
+    const referenceMatch = isExact && Boolean(result) && !hasCsresEvidence(result?.sources || []);
     const csresUrl = result?.sources?.find((source) => source.name === 'csres' && source.url)?.url;
     const soujianzhuKeyword = result?.name || standard.name || standard.code;
     const soujianzhuSearchUrl = `https://www.soujianzhu.cn/Search/SouGuifan.aspx?skey=${encodeURIComponent(soujianzhuKeyword)}`;
@@ -323,6 +338,18 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                 : { background: '#fef2f2', color: '#b91c1c' };
 
     // Replacement Info Logic
+    const [intake, setIntake] = React.useState<{ key: string; message: string; done: boolean }>({ key: '', message: '', done: false });
+    const intakeKey = JSON.stringify([standard.code, standard.name]);
+    const submitIntake = async () => {
+        setIntake({ key: intakeKey, message: '提交中…', done: true });
+        try {
+            const { status } = await api.requestStandardIntake(standard.code.trim(), (standard.name || '').trim());
+            setIntake({ key: intakeKey, message: status === 'already_listed' ? '库里已有该规范' :
+                status === 'already_requested' ? '已申请，无需重复提交' : '已申请收录', done: true });
+        } catch {
+            setIntake({ key: intakeKey, message: '暂未提交，请核对编号和名称后重试', done: false });
+        }
+    };
     const [replacementInfo, setReplacementInfo] = React.useState<string | null>(null);
     const [isFetchingReplacement, setIsFetchingReplacement] = React.useState(false);
 
@@ -405,6 +432,16 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                         <button onClick={onCheck} style={{ color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }}>重试</button>
                     </div>
                 )}
+                {intakeEnabled && !result && !isLoading && (resultStatus === 'not_found' || unresolved?.match_type === 'not_found'
+                    || unresolved?.match_type === 'source_unavailable') && (
+                    <div>
+                        <button type="button" className="source-action" onClick={submitIntake}
+                            disabled={!standard.code?.trim() || !standard.name?.trim() || (intake.key === intakeKey && intake.done)}>
+                            申请收录
+                        </button>
+                        {intake.key === intakeKey && <span role="status" style={{display: 'block'}}>{intake.message}</span>}
+                    </div>
+                )}
                 {!resultStatus && standard.code && (
                     <button onClick={onCheck} style={{ color: '#60a5fa', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>点击查询</button>
                 )}
@@ -412,12 +449,9 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                 {result && (
                     <div>
                         <div>{result.name} {result.code}</div>
-                        <div style={{ fontSize: '11px', color: '#777', marginTop: '3px' }}>
-                            版本：{result.edition || result.revision_year || '原始版本'} · 来源：{result.canonical_source || '暂无法确认'}
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#999' }}>
-                            最近核验：{result.last_verified_at ? result.last_verified_at.slice(0, 10) : '暂无'}
-                            {result.source_conflict ? ' · 来源冲突' : ''}
+                        <div style={{ fontSize: '11px', color: '#777', marginTop: '3px' }}
+                            title={result.last_verified_at ? `最近核验：${result.last_verified_at.slice(0, 10)}` : undefined}>
+                            {result.edition || result.revision_year ? `${result.edition || result.revision_year} · ` : ''}{sourceNote}
                         </div>
                     </div>
                 )}
@@ -425,10 +459,10 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
 
             {/* 业务判定 */}
             <td style={{ padding: '0 10px', textAlign: 'center' }}>
-                <span style={{
-                    color: isIssue ? '#b45309' : '#047857',
+                <span className={referenceMatch ? 'reference-match-badge' : undefined} style={{
+                    color: isIssue ? '#b45309' : referenceMatch ? '#376d56' : '#047857',
                     fontWeight: 'bold',
-                    backgroundColor: isIssue ? '#fffbeb' : '#ecfdf5',
+                    backgroundColor: isIssue ? '#fffbeb' : referenceMatch ? '#f5faf6' : '#ecfdf5',
                     padding: '4px 8px',
                     borderRadius: '12px',
                     fontSize: '12px'

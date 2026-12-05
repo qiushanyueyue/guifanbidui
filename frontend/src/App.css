@@ -631,3 +631,34 @@ tbody tr:hover {
     min-height: 44px;
   }
 }
+
+.reference-match-legend {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: #52655b;
+}
+.reference-match-swatch,
+.reference-match-badge {
+    border: 1px solid #d5eadc;
+}
+.reference-match-swatch {
+    width: 13px;
+    height: 13px;
+    border-radius: 4px;
+    background: #f5faf6;
+    flex: 0 0 auto;
+}
+
+.verification-coverage {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    padding: 10px 16px 22px;
+    color: #5a6760;
+    font-size: 12px;
+    line-height: 1.65;
+}

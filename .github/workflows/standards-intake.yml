@@ -1,0 +1,37 @@
+name: Standard intake verification
+
+on:
+  schedule:
+    - cron: "13 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standards-v2-sync
+  cancel-in-progress: false
+
+jobs:
+  process:
+    if: vars.ENABLE_STANDARD_INTAKE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STANDARDS_DATASET: v2
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python scripts/migrate_v2.py
+      - run: python scripts/review_standard_intake.py process
+      - name: Publish approved and verified evidence through the existing gate
+        run: |
+          ready="$(python scripts/review_standard_intake.py has-staged)"
+          if [ "$ready" = "true" ]; then
+            python scripts/rebuild_v2.py --quiet
+            python scripts/review_standard_intake.py finish
+          fi

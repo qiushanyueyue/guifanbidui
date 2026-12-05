@@ -1,3 +1,4 @@
+import { CoverageFooter } from './components/CoverageFooter';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, type LookupState, type StandardInfo, type Stats } from './api';
 import { InputSection } from './components/InputSection';
@@ -185,13 +186,7 @@ function App() {
         )}
       </main>
 
-      {/* Replaced footer with inline one above */}
-      {/* <footer className="app-footer">
-        <p>说明：1. 匹配状态：现行（绿色）、废止（红色）。 2. 输入结果与最新规范不一致时标记黄色背景。</p>
-        <p style={{ textAlign: 'center', color: '#888', fontSize: '12px', padding: '0', margin: '5px 0 0 0' }}>
-          3. 结果仅供参考，必要时请以官方发布为准。
-        </p>
-      </footer> */}
+      <CoverageFooter />
 
       <ExportModal
         isOpen={isExportOpen}

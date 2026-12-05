@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
@@ -63,6 +64,7 @@ from app.services.live_verification import (
     verify_live,
 )
 from app.services.standard_normalizer import normalized_name, parse_standard_code
+from app.services.standard_intake import QueueFull, submit
 from app.sources.soujianzhu import canonical_soujianzhu_full_text_url
 
 logger = logging.getLogger(__name__)
@@ -289,6 +291,28 @@ def _health_payload(db: Session) -> HealthResponse:
     )
 
 
+class IntakeRequest(BaseModel):
+    code: str = Field(min_length=3, max_length=100)
+    name: str = Field(min_length=2, max_length=150)
+
+
+@router.get("/standard-intake/capability")
+def standard_intake_capability():
+    return {"enabled": os.getenv("ENABLE_STANDARD_INTAKE", "").lower() == "true" and database_is_configured()}
+
+
+@router.post("/standard-intake", status_code=202)
+def request_standard_intake(request: IntakeRequest, db: Session = Depends(get_db)):
+    if os.getenv("ENABLE_STANDARD_INTAKE", "").lower() != "true" or not database_is_configured():
+        raise HTTPException(503, "申请收录暂未开放")
+    try:
+        return {"status": submit(db, raw_code=request.code, raw_name=request.name)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except QueueFull as exc:
+        raise HTTPException(429, "今日申请较多，请明天再试") from exc
+
+
 @router.post("/extract", response_model=ExtractionResponse)
 def extract_standards(request: ExtractionRequest):
     return ExtractionResponse(standards=extract_standards_from_text(request.text))
@@ -372,6 +396,47 @@ def get_standard_detail_endpoint(request: DetailRequest, db: Session = Depends(g
         # current or performing a live third-party request.
         return StandardDetail(code=request.code or "", name="", status=StandardStatus.UNKNOWN)
     return StandardDetail(**_to_result(db, standard).model_dump()) if _use_v2(db) else _detail(db, standard)
+
+
+_COVERAGE_NAMES = {
+    "csres": "工标网", "ndls": "国家数字标准馆", "soujianzhu": "搜建筑",
+    "mohurd": "住建部", "samr": "市场监管总局", "openstd": "国家标准全文公开",
+}
+
+
+@router.get("/verification-coverage")
+def verification_coverage(db: Session = Depends(get_db)):
+    """Report published identity counts, not crawler attempts or raw uploads."""
+    if not _use_v2(db):
+        raise HTTPException(503, "核验统计暂不可用")
+    identities = {sid: (normalize_status(state), conflict) for sid, state, conflict in db.query(
+        StandardV2Model.id, StandardV2Model.status, StandardV2Model.source_conflict,
+    )}
+    by_site = {s: {} for s in _COVERAGE_NAMES}
+    for sid, name, raw_state, when in db.query(
+        StandardV2SourceModel.standard_id, StandardV2SourceModel.source_name,
+        StandardV2SourceModel.observed_status, StandardV2SourceModel.fetched_at,
+    ).filter(
+        StandardV2SourceModel.source_name.in_(_COVERAGE_NAMES),
+        StandardV2SourceModel.source_url.isnot(None), StandardV2SourceModel.source_url != "",
+    ).order_by(StandardV2SourceModel.fetched_at.desc(), StandardV2SourceModel.id.desc()):
+        if when is not None and sid in identities:
+            by_site[name].setdefault(sid, (normalize_status(raw_state), when))
+    sites = []
+    verified = set()
+    conflicts = {sid for sid, (state, flag) in identities.items() if flag or state == StandardStatus.CONFLICT}
+    for name, entries in by_site.items():
+        good = {sid: when for sid, (state, when) in entries.items()
+                if sid not in conflicts and state == identities[sid][0] and
+                state not in {StandardStatus.UNKNOWN, StandardStatus.CONFLICT}}
+        if not good:
+            continue
+        verified.update(good)
+        latest = max(good.values())
+        latest = latest.replace(tzinfo=timezone.utc) if latest.tzinfo is None else latest
+        sites.append({"name": _COVERAGE_NAMES[name], "count": len(good), "last_checked": latest.isoformat()})
+    return {"sites": sites, "verified_total": len(verified), "reference_only": len(identities) - len(verified) - len(conflicts),
+            "conflicts": len(conflicts)}
 
 
 @router.get("/stats", response_model=StatsResponse)
