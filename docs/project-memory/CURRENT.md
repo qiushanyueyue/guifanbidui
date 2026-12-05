@@ -6,6 +6,15 @@
 - scope: `qiushanyueyue/guifanbidui` 与 `https://guifan.108923.xyz`
 - evidence_policy: 当前代码/测试和当日只读生产检查分开记录；新证据替代旧数量和部署快照，历史保留在 HISTORY.md。
 
+## 2026-12-05 定时同步恢复及建标补证
+
+- as_of: `2026-12-05T20:10:00+08:00`
+- verification: `production_readonly_verified; fallback_tested_locally_not_yet_deployed`
+- GitHub 邮箱验证后，手动 [run 47517676266](https://github.com/qiushanyueyue/guifanbidui/actions/runs/47517676266) 已进入增量核验，不能以此代替下一次自然调度或发布验收。
+- 11 月 27 日批次 [run 45985814424](https://github.com/qiushanyueyue/guifanbidui/actions/runs/45985814424) 的 14 条真实未命中包含 12 条建标。12 月 5 日线上只读基线为 1872 条、111 条 unknown（5.93%），服务与数据库正常，数据健康降级。
+- 补证仅用于日/周 unknown 轮转，在工标网正常返回但无精确命中之后，按审查过的建标编号与固定详情地址查询国家数字标准馆。主记录编号、名称及明示状态均匹配才接受。馆藏来源单独落为 ndls，不记为发布机构、工标网命中或整本替代关系；无来源或真故障继续失败。每批最多补查 6 条已登记且仍未知的候选，不改变当前排序游标、失败比例阈值或发布关系质量门。
+- 项目代码仍用 csres 批次标签兼容质量检查，日志独立打印 ndls_verified 与补充候选数；成功回填计算为真实有证据的核验。初始允许列表不是建标目录全集。若生产仍有其他无覆盖记录，保持未知并逐条找证据。
+
 ## 仓库与部署
 
 - as_of: `2026-10-31T09:19:27+08:00`

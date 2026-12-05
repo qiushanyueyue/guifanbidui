@@ -349,3 +349,10 @@
 - result: 发布质量门通过并提交（`publication=committed`，无环、无反向年代），自 2026-10-31 起积压的暂存证据一并发布。公开数据 1865 条：1513 current、23 upcoming、209 abolished、120 unknown、0 conflict；unknown_rate 0.0643（此前 384 条、约 21%）。本批 CSRES found=25、failed=0。
 - evidence: 工作流三步全部 success；公网 `/api/stats`、`/api/health`。
 - remaining_risk: unknown_rate 仍高于 5% 健康阈值，data 仍为 degraded；未解决隔离记录 910 条（含新增的 `relation_direction_unknown` 复核项），待按原因分类复核。
+
+
+## 2026-12-05 日/周未知记录补证
+
+- 邮箱验证后，手动日任务成功启动并进入核验；自然调度、发布提交和数据健康仍要分别验证。
+- 工标网未收录的已登记建标，允许国家数字标准馆固定详情页补证，要求编号、名称、明示状态一致。保留工标网异常处理、健康门和关系质量门。未获充分证据的条目不改状态。
+- 日/周轮转增加不影响主游标的有界补证队列；月度与普通查询不变。记录真实馆藏来源与核验时间，不将馆藏当作发布机构。代码在合并部署前不得描述为生产能力。
