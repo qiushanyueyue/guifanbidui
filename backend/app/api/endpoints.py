@@ -409,9 +409,7 @@ def verification_coverage(db: Session = Depends(get_db)):
     """Report published identity counts, not crawler attempts or raw uploads."""
     if not _use_v2(db):
         raise HTTPException(503, "核验统计暂不可用")
-    identities = {sid: (normalize_status(state), conflict) for sid, state, conflict in db.query(
-        StandardV2Model.id, StandardV2Model.status, StandardV2Model.source_conflict,
-    )}
+    identities = {sid: (normalize_status(state), conflict) for sid, state, conflict in StandardV2Repo.published_identities(db)}
     by_site = {s: {} for s in _COVERAGE_NAMES}
     for sid, name, raw_state, when in db.query(
         StandardV2SourceModel.standard_id, StandardV2SourceModel.source_name,

@@ -32,6 +32,9 @@ def test_coverage_counts_distinct_published_identities_and_separates_conflicts(m
         evidence(a,"ndls","现行",5)
         evidence(b,"soujianzhu","",5)
         evidence(c,"csres","现行",5)
+        hidden = make(14, "current")
+        hidden.data_quality_status = "quarantined"
+        evidence(hidden, "csres", "现行", 5)
         db.commit()
         coverage=verification_coverage(db)
         assert coverage["verified_total"]==1
