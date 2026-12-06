@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import urllib.parse
+import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -24,6 +25,7 @@ from app.models.models import (
     StandardV2Model,
     StandardV2RelationModel,
     StandardV2SourceModel,
+    StagingStandardModel,
     SyncRunModel,
 )
 from app.models.schemas import (
@@ -45,7 +47,9 @@ from app.models.schemas import (
 )
 from app.repositories.standard_repo import StandardRepo
 from app.repositories.standard_v2_repo import StandardV2Repo
+from app.services.detail_metadata import detail_snapshot, matching_fields
 from app.services.extractor import extract_standards_from_text
+from app.services.reviewed_detail_metadata import REVIEWED_DETAIL_METADATA, REVIEWED_OFFICIAL_DETAIL
 from app.services.standard_matcher import assess_standard_match
 from app.services.business_conclusion import business_conclusion
 from app.services.live_verification import (
@@ -224,6 +228,69 @@ def _detail(db: Session, standard: StandardModel) -> StandardDetail:
     return StandardDetail(**payload)
 
 
+def _standard_detail(db: Session, standard: StandardV2Model | StandardModel) -> StandardDetail:
+    if not isinstance(standard, StandardV2Model):
+        return _detail(db, standard)
+    result = _result_v2(db, standard)
+    # Read the already validated outgoing relation only. A partial repeal
+    # cannot appear here as a whole-standard replacement.
+    predecessors = (
+        db.query(StandardV2Model.base_code)
+        .join(StandardV2RelationModel, StandardV2RelationModel.target_standard_id == StandardV2Model.id)
+        .filter(StandardV2RelationModel.source_standard_id == standard.id,
+                StandardV2RelationModel.relation_type == "replaces")
+        .order_by(StandardV2RelationModel.id)
+        .all()
+    )
+    fields = result.model_dump()
+    fields.update(
+        department=result.issuing_authority,
+        release_date=result.publish_date,
+        obsolete_date=result.abolish_date,
+        replaces="; ".join(dict.fromkeys(code for (code,) in predecessors)) or None,
+    )
+    if not result.source_conflict and result.status != StandardStatus.CONFLICT:
+        official = REVIEWED_OFFICIAL_DETAIL.get(result.code)
+        if official and not result.edition and normalized_name(official["name"]) == normalized_name(result.name):
+            fields["official_detail_url"] = official["source"]
+            for key, value in official["fields"].items():
+                if not fields.get(key):
+                    fields[key] = value
+        urls = {source.url for source in result.sources if source.name == "csres" and source.url}
+        if urls:
+            row_data = (
+                db.query(StagingStandardModel.raw_text)
+                .join(StandardV2SourceModel, StandardV2SourceModel.staging_id == StagingStandardModel.id)
+                .filter(StandardV2SourceModel.standard_id == standard.id,
+                        StandardV2SourceModel.source_name == "csres",
+                        StagingStandardModel.parse_status == "ok",
+                        StagingStandardModel.raw_text.like('%"detail_metadata"%'))
+                .order_by(StandardV2SourceModel.fetched_at.desc(), StandardV2SourceModel.id.desc())
+                .limit(12).all()
+            )
+            downloaded = []
+            for (raw,) in row_data:
+                try:
+                    document = json.loads(raw)
+                    if isinstance(document, dict) and isinstance(document.get("detail_metadata"), dict):
+                        downloaded.append(document["detail_metadata"])
+                except (ValueError, TypeError):
+                    continue
+            downloaded.append(detail_snapshot().get(result.code, {}))
+            for observed in downloaded:
+                for key, value in matching_fields(result.code, result.name, observed, urls, edition=result.edition).items():
+                    if not fields.get(key):
+                        fields[key] = value
+    supplement = REVIEWED_DETAIL_METADATA.get(result.code)
+    if supplement and not result.edition and not result.source_conflict and result.status != StandardStatus.CONFLICT and any(
+        source.name == "csres" and source.url == supplement["source"] for source in result.sources
+    ):
+        for key, value in supplement["fields"].items():
+            if not fields.get(key):
+                fields[key] = value
+    return StandardDetail(**fields)
+
+
 def _latest_sync(db: Session) -> SyncRunModel | None:
     return (
         db.query(SyncRunModel)
@@ -341,7 +408,7 @@ def get_standard_by_code(code: str, db: Session = Depends(get_db)):
     standard = _repo(db).get_by_code(db, code)
     if standard is None:
         raise HTTPException(status_code=404, detail="standard not found")
-    return StandardDetail(**_to_result(db, standard).model_dump()) if _use_v2(db) else _detail(db, standard)
+    return _standard_detail(db, standard)
 
 
 @router.get("/standards/{standard_id}", response_model=StandardDetail)
@@ -349,7 +416,7 @@ def get_standard_by_id(standard_id: int, db: Session = Depends(get_db)):
     standard = _repo(db).get_by_id(db, standard_id)
     if standard is None:
         raise HTTPException(status_code=404, detail="standard not found")
-    return StandardDetail(**_to_result(db, standard).model_dump()) if _use_v2(db) else _detail(db, standard)
+    return _standard_detail(db, standard)
 
 
 @router.get("/standards/{standard_id}/sources", response_model=list[SourceInfo])
@@ -395,7 +462,7 @@ def get_standard_detail_endpoint(request: DetailRequest, db: Session = Depends(g
         # Keep the legacy modal contract without claiming a missing result is
         # current or performing a live third-party request.
         return StandardDetail(code=request.code or "", name="", status=StandardStatus.UNKNOWN)
-    return StandardDetail(**_to_result(db, standard).model_dump()) if _use_v2(db) else _detail(db, standard)
+    return _standard_detail(db, standard)
 
 
 _COVERAGE_NAMES = {

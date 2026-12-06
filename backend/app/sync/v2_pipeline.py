@@ -309,9 +309,18 @@ def publish_staging(db: Session, *, commit: bool = True) -> PublishReport:
             _quarantine(db, row, "empty_name", "规范名称为空")
             quarantined += 1
             continue
+        edition_evidence = row.raw_text
+        if edition_evidence and '"detail_metadata"' in edition_evidence:
+            try:
+                raw_fields = json.loads(edition_evidence)
+            except ValueError:
+                raw_fields = None
+            if isinstance(raw_fields, dict):
+                raw_fields.pop("detail_metadata", None)
+                edition_evidence = json.dumps(raw_fields, ensure_ascii=False, sort_keys=True)
         edition = parse_standard_edition(
             parsed.normalized,
-            " ".join(filter(None, [row.raw_edition, row.raw_name, row.raw_text])),
+            " ".join(filter(None, [row.raw_edition, row.raw_name, edition_evidence])),
         )
         explicit_edition = edition.edition
         groups.setdefault((parsed.normalized, explicit_edition), []).append((row, parsed, name, edition))

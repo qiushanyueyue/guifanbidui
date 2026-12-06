@@ -647,3 +647,27 @@
         flex: 1 1 120px;
     }
 }
+
+.detail-source-link {
+    margin-right: auto;
+    color: #1d4ed8;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.detail-loading {
+    color: #475569;
+    font-size: 13px;
+}
+
+.standard-detail-panel {
+    height: auto;
+}
+
+.standard-detail-panel .modal-body {
+    min-height: 0;
+}
+
+.standard-detail-panel .description-section p {
+    white-space: pre-line;
+}

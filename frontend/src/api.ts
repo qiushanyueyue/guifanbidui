@@ -116,8 +116,9 @@ export interface SourceInfo {
     parse_status: string;
 }
 
-export interface StandardDetail {
-    id?: number;
+export interface StandardDetail extends SearchResult {
+    summary?: string | null;
+    official_detail_url?: string | null;
     department: string;
     release_date: string;
     implement_date: string;
@@ -198,8 +199,8 @@ export const api = {
         return response.data;
     },
 
-    getStandardDetail: async (url?: string, code?: string): Promise<StandardDetail> => {
-        const response = await http.post(`/detail`, { url, code });
+    getStandardDetail: async (url?: string, code?: string, id?: number, signal?: AbortSignal): Promise<StandardDetail> => {
+        const response = await http.post(`/detail`, { url, code, id }, { signal });
         return response.data;
     },
 

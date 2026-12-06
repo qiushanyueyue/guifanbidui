@@ -632,24 +632,35 @@ tbody tr:hover {
   }
 }
 
-.reference-match-legend {
+.match-source-legend {
     display: flex;
-    align-items: center;
-    gap: 7px;
-    margin: 10px 0 0;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    margin: 8px 0 10px;
+}
+
+.match-badge {
+    display: inline-block;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 3px 8px;
     font-size: 12px;
-    color: #52655b;
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
 }
-.reference-match-swatch,
-.reference-match-badge {
-    border: 1px solid #d5eadc;
+.match-badge--csres {
+    background: #166534;
+    color: #fff;
 }
-.reference-match-swatch {
-    width: 13px;
-    height: 13px;
-    border-radius: 4px;
-    background: #f5faf6;
-    flex: 0 0 auto;
+.match-badge--reference {
+    background: #e6f5e9;
+    border-color: #b8dfc1;
+    color: #205a36;
+}
+.match-badge--issue {
+    background: #fffbeb;
+    color: #92400e;
 }
 
 .verification-coverage {

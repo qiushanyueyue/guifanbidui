@@ -99,6 +99,8 @@ class DetailRequest(BaseModel):
 
 
 class StandardDetail(SearchResult):
+    summary: Optional[str] = None
+    official_detail_url: Optional[str] = None
     department: Optional[str] = "-"
     release_date: Optional[str] = "-"
     implement_date: Optional[str] = "-"

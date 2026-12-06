@@ -10,6 +10,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 
+from app.services.detail_metadata import clean_detail_fields, csres_detail_id
 from app.services.standard_normalizer import extract_standard_codes, normalize_standard_code, parse_edition, parse_standard_code
 from app.sources.base import HttpSource, ParseError, RateLimited, SourceError, SourceRecord, SourceUnavailable
 
@@ -206,6 +207,13 @@ def parse_csres_detail_html(html: str, *, url: str) -> SourceRecord:
     edition = parse_edition(name)
     raw_replacement = field("替代情况") or field("被替代标准")
     replaces, replaced_by = parse_csres_replacement_text(raw_replacement)
+    bibliography = clean_detail_fields({
+        key: field(label) for key, label in {
+            "englishName": "英文名称", "department": "发布部门", "technical_committee": "归口单位",
+            "drafting_unit": "起草单位", "publisher": "出版社", "pages": "页数",
+            "ics": "ICS分类", "ccs": "中标分类", "release_date": "发布日期", "implement_date": "实施日期",
+        }.items()
+    })
     return SourceRecord(
         source_name="csres",
         code=code,
@@ -221,7 +229,8 @@ def parse_csres_detail_html(html: str, *, url: str) -> SourceRecord:
         replaces="; ".join(replaces) or None,
         replaced_by="; ".join(replaced_by) or None,
         issuing_authority=field("发布部门"),
-        raw_payload={"html_fields": True, "raw_replacement_text": raw_replacement},
+        raw_payload={"html_fields": True, "raw_replacement_text": raw_replacement,
+                     "detail_metadata": {"code": code, "name": name, "source": url, "edition": edition.edition, "fields": bibliography}},
     )
 
 
@@ -264,6 +273,10 @@ class CsresSource(HttpSource):
         html = self.response_text(response, fallback_encoding="gb18030")
         try:
             record = parse_csres_detail_html(html, url=url)
+            # Bibliographic fields need the actual final page to remain the same
+            # registered detail record; a redirected response is not evidence.
+            if not csres_detail_id(url) or csres_detail_id(response.url) != csres_detail_id(url):
+                record.raw_payload.pop("detail_metadata", None)
         except SourceError as exc:
             self._log_response(response, html, query="", result=exc.category, started=started)
             raise
