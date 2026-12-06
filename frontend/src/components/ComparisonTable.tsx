@@ -248,10 +248,13 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                 </tbody>
             </table>
             </div>
-            <p className="reference-match-legend"><span className="reference-match-swatch" aria-hidden="true" />浅绿：人工确认收录，非工标网核验，仅供参考。</p>
 
             <div className="results-note" aria-label="查新说明">
                 <strong>说明</strong>
+                <div className="match-source-legend" aria-label="完全一致的两种绿色">
+                    <span><b className="match-badge match-badge--csres">工标网核验</b> 深绿：编号、名称一致，且有工标网核验记录。</span>
+                    <span><b className="match-badge match-badge--reference">非工标网匹配</b> 浅绿：人工确认收录，非工标网核验，仅供参考。</span>
+                </div>
                 <div className="results-note-grid">
                     <span><b className="legend-chip legend-current">现行</b> 可作为当前版本继续核对。</span>
                     <span><b className="legend-chip legend-update">需更新</b> 输入版本或编号与来源不一致。</span>
@@ -316,7 +319,6 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
     const matchType = result?.match_type || unresolved?.match_type || 'unknown';
     const isExact = matchType === 'exact';
     const matchLabel = (result || unresolved) ? (matchLabels[matchType] || '暂无法确认') : '-';
-    const isIssue = !isExact;
     const isConsistent = isExact ? matchLabel : (result?.message || unresolved?.message || matchLabel);
     // The cited standard's status is unknown when the record is another standard or version.
     const displayStatus = result && STATUS_NOT_TRANSFERABLE.includes(result.match_type ?? 'unknown') ? 'unknown' : result?.status;
@@ -325,7 +327,8 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
         || isConsistent.includes('修订版')
         || isConsistent.includes('年份');
     const sourceNote = result && verificationNote(result.sources || [], Boolean(result.source_conflict));
-    const referenceMatch = isExact && Boolean(result) && !hasCsresEvidence(result?.sources || []);
+    const matchTone = !isExact || !result || result.source_conflict || result.status === 'conflict'
+        ? 'issue' : hasCsresEvidence(result.sources || []) ? 'csres' : 'reference';
     const csresUrl = result?.sources?.find((source) => source.name === 'csres' && source.url)?.url;
     const soujianzhuKeyword = result?.name || standard.name || standard.code;
     const soujianzhuSearchUrl = `https://www.soujianzhu.cn/Search/SouGuifan.aspx?skey=${encodeURIComponent(soujianzhuKeyword)}`;
@@ -356,7 +359,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
     React.useEffect(() => {
         if (result && isInactiveStatus(result.status) && !replacementInfo && !isFetchingReplacement) {
             setIsFetchingReplacement(true);
-            api.getStandardDetail(result.url || undefined, result.code)
+            api.getStandardDetail(result.url || undefined, result.code, result.id)
                 .then(detail => {
                     // Prioritize structured "replaced by" info
                     if (detail.replaced_by_code) {
@@ -364,7 +367,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                         setReplacementInfo(`${detail.replaced_by_code}${namePart}`);
                     } else {
                         // Fallback to raw strings
-                        setReplacementInfo(detail.replaces || detail.replaced_by || "暂无替代信息");
+                        setReplacementInfo(detail.replaced_by || result.replaced_by || "暂无替代信息");
                     }
                 })
                 .catch(err => {
@@ -459,16 +462,9 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
 
             {/* 业务判定 */}
             <td style={{ padding: '0 10px', textAlign: 'center' }}>
-                <span className={referenceMatch ? 'reference-match-badge' : undefined} style={{
-                    color: isIssue ? '#b45309' : referenceMatch ? '#376d56' : '#047857',
-                    fontWeight: 'bold',
-                    backgroundColor: isIssue ? '#fffbeb' : referenceMatch ? '#f5faf6' : '#ecfdf5',
-                    padding: '4px 8px',
-                    borderRadius: '12px',
-                    fontSize: '12px'
-                }}>
-                    {matchLabel}
-                </span>
+                {matchLabel === '-' ? matchLabel : (
+                    <span className={`match-badge match-badge--${matchTone}`}>{matchLabel}</span>
+                )}
             </td>
 
             {/* 匹配规范状态 */}
@@ -547,6 +543,10 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                         </button>
                     ) : null}
 
+                    {result && !csresUrl && <button type="button"
+                        onClick={() => onViewDetail(result)} className="source-action source-action--csres">
+                        规范详情
+                    </button>}
                     {(!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error') && (
                         <button
                             onClick={() => {

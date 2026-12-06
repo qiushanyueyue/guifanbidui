@@ -1,0 +1,133 @@
+{
+  "GB 50007-2011": {
+    "checked_at": "2026-12-06",
+    "code": "GB 50007-2011",
+    "edition": null,
+    "fields": {
+      "ccs": "工程建设 >> 工程结构 >> P22地基、基础工程",
+      "department": "中华人民共和国住房和城乡建设部",
+      "englishName": "Code for design of building foundation",
+      "ics": "土木工程 >> 93.020土方工程、挖掘、地基构造、地下工程",
+      "implement_date": "2012-08-01",
+      "pages": "333页",
+      "publisher": "中国计划出版社",
+      "release_date": "2011-07-26"
+    },
+    "name": "建筑地基基础设计规范",
+    "source": "http://www.csres.com/detail/219742.html"
+  },
+  "GB 50009-2012": {
+    "checked_at": "2026-12-06",
+    "code": "GB 50009-2012",
+    "fields": {
+      "ccs": "工程建设 >> 工程结构 >> P20工程结构综合",
+      "department": "中华人民共和国住房和城乡建设部",
+      "englishName": "Load code for the design of building structures",
+      "ics": "建筑材料和建筑物 >> 91.080建筑物结构",
+      "implement_date": "2012-10-01",
+      "pages": "246页",
+      "publisher": "中国建筑工业出版社",
+      "release_date": "2012-05-28"
+    },
+    "name": "建筑结构荷载规范",
+    "source": "http://www.csres.com/detail/225280.html"
+  },
+  "GB 50108-2008": {
+    "checked_at": "2026-12-06",
+    "code": "GB 50108-2008",
+    "edition": null,
+    "fields": {
+      "ccs": "工程建设 >> 工业与民用建筑工程 >> P32建筑构造与装饰工程",
+      "department": "中华人民共和国住房和城乡建设部",
+      "drafting_unit": "总参工程兵科三研",
+      "englishName": "Technical code for waterproofing of underground works",
+      "ics": "建筑材料和建筑物 >> 建筑物的防护 >> 91.120.30防水",
+      "implement_date": "2009-04-01",
+      "pages": "175页",
+      "publisher": "中国计划出版社",
+      "release_date": "2008-11-27"
+    },
+    "name": "地下工程防水技术规范",
+    "source": "http://www.csres.com/detail/195664.html"
+  },
+  "GB 50157-2013": {
+    "checked_at": "2026-12-06",
+    "code": "GB 50157-2013",
+    "fields": {
+      "ccs": "工程建设 >> 交通运输工程 >> P65铁路工程",
+      "department": "中华人民共和国住房和城乡建设部",
+      "drafting_unit": "北京城建设计研究总院有限责任公司、中国地铁工程咨询有限责任公司",
+      "englishName": "Code for design of metro",
+      "ics": "土木工程 >> 93.100铁路建筑",
+      "implement_date": "2014-03-01",
+      "pages": "612页",
+      "publisher": "中国建筑工业出版社",
+      "release_date": "2013-08-08",
+      "technical_committee": "北京市规划委员会"
+    },
+    "name": "地铁设计规范",
+    "source": "http://www.csres.com/detail/235062.html"
+  },
+  "GB 55001-2021": {
+    "checked_at": "2026-12-06",
+    "code": "GB 55001-2021",
+    "fields": {
+      "ccs": "工程建设 >> 工程结构 >> P20工程结构综合",
+      "department": "中华人民共和国住房和城乡建设部",
+      "englishName": "General code for engineering structures",
+      "ics": "建筑材料和建筑物 >> 建筑物结构 >> 91.080.01建筑结构综合",
+      "implement_date": "2022-01-01",
+      "publisher": "中国建筑工业出版社",
+      "release_date": "2021-04-09"
+    },
+    "name": "工程结构通用规范",
+    "source": "http://www.csres.com/detail/369138.html"
+  },
+  "GB 55002-2021": {
+    "checked_at": "2026-12-06",
+    "code": "GB 55002-2021",
+    "fields": {
+      "ccs": "工程建设 >> 工程抗震、工程防火、人防工程 >> P15工程抗震",
+      "department": "中华人民共和国住房和城乡建设部",
+      "englishName": "General code for seismic precaution of buildings and municipal engineering",
+      "ics": "建筑材料和建筑物 >> 建筑物的防护 >> 91.120.25地震和防振",
+      "implement_date": "2022-01-01",
+      "publisher": "中国建筑出版社",
+      "release_date": "2021-04-09"
+    },
+    "name": "建筑与市政工程抗震通用规范",
+    "source": "http://www.csres.com/detail/369100.html"
+  },
+  "GB 55037-2022": {
+    "checked_at": "2026-12-06",
+    "code": "GB 55037-2022",
+    "fields": {
+      "ccs": "工程建设 >> 工程抗震、工程防火、人防工程 >> P16工程防火",
+      "department": "中华人民共和国住房和城乡建设部",
+      "englishName": "General specification for building fire protection",
+      "ics": "环保、保健与安全 >> 消防 >> 13.220.01消防综合",
+      "implement_date": "2023-06-01",
+      "publisher": "中国计划出版社",
+      "release_date": "2022-12-27"
+    },
+    "name": "建筑防火通用规范",
+    "source": "http://www.csres.com/detail/387868.html"
+  },
+  "GB/T 50010-2010": {
+    "checked_at": "2026-12-06",
+    "code": "GB/T 50010-2010",
+    "edition": "2024年版",
+    "fields": {
+      "ccs": "工程建设 >> 工程结构 >> P25混凝土结构工程",
+      "department": "中华人民共和国住房和城乡建设部",
+      "englishName": "Code for design of concrete structures",
+      "ics": "建筑材料和建筑物 >> 建筑物结构 >> 91.080.40混凝土结构",
+      "implement_date": "2011-07-01",
+      "publisher": "中国建筑工业出版社",
+      "release_date": "2010-08-18",
+      "technical_committee": "中国建筑科学研究院"
+    },
+    "name": "混凝土结构设计标准（2024年版）",
+    "source": "http://www.csres.com/detail/212269.html"
+  }
+}
