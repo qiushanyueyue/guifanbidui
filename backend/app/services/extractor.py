@@ -48,6 +48,21 @@ def _iter_logical_segments(raw: str) -> list[str]:
     ]
 
 
+_DRAWING_LABEL_RE = re.compile(
+    r"(?ix)^(?:C\s*\d{2,3}|HRB\s*\d{3}E?|HPB\s*\d{3}|"
+    r"Q\s*\d{3}[A-Z]?|DN\s*\d{1,4}|[BLKZP]\s*\d{1,3})$"
+)
+
+
+def _is_drawing_label(code) -> bool:
+    # A drawing dimension, strength grade or element tag is not a standard.
+    if not re.search(r"\d", code.serial):
+        return True
+    if code.year is None and _DRAWING_LABEL_RE.fullmatch(code.raw):
+        return True
+    return False
+
+
 def _locate_segment_codes(segment: str) -> list[tuple[object, int]]:
     """Pair extracted codes with positions in the same logical segment."""
 
@@ -55,6 +70,8 @@ def _locate_segment_codes(segment: str) -> list[tuple[object, int]]:
     located: list[tuple[object, int]] = []
     search_from = 0
     for code in extract_standard_codes(segment):
+        if _is_drawing_label(code):
+            continue
         position = searchable.find(code.raw, search_from)
         if position < 0:
             position = searchable.find(code.raw)

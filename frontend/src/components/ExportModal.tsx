@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import './StandardDetailModal.css'; // Reuse modal styles or create new one
 
 import { api, isInactiveStatus, isMatchedResult, STATUS_NOT_TRANSFERABLE, type LookupState, type StandardInfo } from '../api';
@@ -16,10 +16,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
     const [wrapName, setWrapName] = useState(true);
     const [wrapCode, setWrapCode] = useState(true);
     const [previewText, setPreviewText] = useState('');
+    const [copyMessage, setCopyMessage] = useState('');
+    const previewRef = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
         if (!isOpen) return;
         generatePreview();
+        setCopyMessage('');
     // generatePreview is local and intentionally recreated with modal props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, showIndex, wrapName, wrapCode, standards, resultsMap]);
@@ -88,9 +91,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
         setPreviewText(validLines.join('\n'));
     };
 
-    const handleCopy = () => {
-        navigator.clipboard.writeText(previewText);
-        alert('已复制到剪贴板');
+    const handleCopy = async () => {
+        if (!previewText) return;
+        try {
+            await navigator.clipboard.writeText(previewText);
+            setCopyMessage('已复制到剪贴板');
+        } catch {
+            previewRef.current?.focus();
+            previewRef.current?.select();
+            setCopyMessage('未能自动复制，已选中文本，请手动复制。');
+        }
     };
 
     const handleExcelExport = async () => {
@@ -199,6 +209,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                         </h4>
                         <textarea
                             className="export-preview-text"
+                            ref={previewRef}
                             readOnly
                             value={previewText}
                         />
@@ -207,7 +218,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                 <div className="modal-footer export-modal-footer">
                     <button className="btn-secondary" onClick={onClose}>关闭</button>
                     <button className="btn-secondary" onClick={handleExcelExport}>导出 Excel</button>
-                    <button className="btn-primary" onClick={handleCopy}>复制文本</button>
+                    {copyMessage && <span role="status">{copyMessage}</span>}
+                    <button className="btn-primary" onClick={handleCopy} disabled={!previewText}>复制文本</button>
                 </div>
             </div>
         </div>

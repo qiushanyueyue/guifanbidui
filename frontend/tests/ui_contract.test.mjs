@@ -115,3 +115,9 @@ test('table and export modal keep overflow inside their own containers', () => {
   assert.match(modalCss, /@media\s*\(max-width:\s*720px\)/);
   assert.match(modalCss, /\.export-modal-body\s*\{[\s\S]*?flex-direction:\s*column/);
 });
+
+test('clipboard success is shown only after a completed write and failure selects text', () => {
+  assert.match(exportModal, /await navigator\.clipboard\.writeText\(previewText\)/);
+  assert.match(exportModal, /catch\s*\{\s*previewRef\.current\?\.focus\(\);\s*previewRef\.current\?\.select\(\);/);
+  assert.doesNotMatch(exportModal, /alert\('已复制/);
+});
