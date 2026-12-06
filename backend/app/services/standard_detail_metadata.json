@@ -98,6 +98,22 @@
     "name": "建筑与市政工程抗震通用规范",
     "source": "http://www.csres.com/detail/369100.html"
   },
+  "GB 55003-2021": {
+    "checked_at": "2026-12-06",
+    "code": "GB 55003-2021",
+    "edition": null,
+    "fields": {
+      "ccs": "工程建设 >> 工程结构 >> P22地基、基础工程",
+      "department": "中华人民共和国住房和城乡建设部",
+      "englishName": "General code for foundation engineering of building and municipal projects",
+      "ics": "土木工程 >> 93.020土方工程、挖掘、地基构造、地下工程",
+      "implement_date": "2022-01-01",
+      "publisher": "中国建筑工业出版社",
+      "release_date": "2021-04-09"
+    },
+    "name": "建筑与市政地基基础通用规范",
+    "source": "http://www.csres.com/detail/369101.html"
+  },
   "GB 55037-2022": {
     "checked_at": "2026-12-06",
     "code": "GB 55037-2022",

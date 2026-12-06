@@ -7,7 +7,6 @@ import io
 import logging
 import os
 import urllib.parse
-import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -25,7 +24,6 @@ from app.models.models import (
     StandardV2Model,
     StandardV2RelationModel,
     StandardV2SourceModel,
-    StagingStandardModel,
     SyncRunModel,
 )
 from app.models.schemas import (
@@ -47,9 +45,9 @@ from app.models.schemas import (
 )
 from app.repositories.standard_repo import StandardRepo
 from app.repositories.standard_v2_repo import StandardV2Repo
-from app.services.detail_metadata import detail_snapshot, matching_fields
+from app.services.detail_store import detail_evidence_query, read_details, source_records, unpack
+from app.services.reviewed_documents import document_number, find_reviewed_document
 from app.services.extractor import extract_standards_from_text
-from app.services.reviewed_detail_metadata import REVIEWED_DETAIL_METADATA, REVIEWED_OFFICIAL_DETAIL
 from app.services.standard_matcher import assess_standard_match
 from app.services.business_conclusion import business_conclusion
 from app.services.live_verification import (
@@ -228,6 +226,18 @@ def _detail(db: Session, standard: StandardModel) -> StandardDetail:
     return StandardDetail(**payload)
 
 
+def _reviewed_document_result(row) -> StandardDetail:
+    return StandardDetail(
+        name=row.title, code=row.document_number, normalized_code=row.document_number,
+        url=row.source_url, official_detail_url=row.source_url, source="normative_document",
+        status=StandardStatus.UNKNOWN, status_label="暂无法确认现行状态",
+        document_kind=row.document_kind, publish_date=row.publish_date,
+        release_date=row.publish_date, implement_date=row.implement_date, department="中华人民共和国交通部",
+        match_type="document_match", message="已匹配文件和正式文号；现行状态需另核",
+        sources=[SourceInfo(name=row.source_name, url=row.source_url, code=row.document_number, name_text=row.title)],
+    )
+
+
 def _standard_detail(db: Session, standard: StandardV2Model | StandardModel) -> StandardDetail:
     if not isinstance(standard, StandardV2Model):
         return _detail(db, standard)
@@ -249,43 +259,18 @@ def _standard_detail(db: Session, standard: StandardV2Model | StandardModel) -> 
         obsolete_date=result.abolish_date,
         replaces="; ".join(dict.fromkeys(code for (code,) in predecessors)) or None,
     )
-    if not result.source_conflict and result.status != StandardStatus.CONFLICT:
-        official = REVIEWED_OFFICIAL_DETAIL.get(result.code)
-        if official and not result.edition and normalized_name(official["name"]) == normalized_name(result.name):
-            fields["official_detail_url"] = official["source"]
-            for key, value in official["fields"].items():
-                if not fields.get(key):
-                    fields[key] = value
-        urls = {source.url for source in result.sources if source.name == "csres" and source.url}
-        if urls:
-            row_data = (
-                db.query(StagingStandardModel.raw_text)
-                .join(StandardV2SourceModel, StandardV2SourceModel.staging_id == StagingStandardModel.id)
-                .filter(StandardV2SourceModel.standard_id == standard.id,
-                        StandardV2SourceModel.source_name == "csres",
-                        StagingStandardModel.parse_status == "ok",
-                        StagingStandardModel.raw_text.like('%"detail_metadata"%'))
-                .order_by(StandardV2SourceModel.fetched_at.desc(), StandardV2SourceModel.id.desc())
-                .limit(12).all()
-            )
-            downloaded = []
-            for (raw,) in row_data:
-                try:
-                    document = json.loads(raw)
-                    if isinstance(document, dict) and isinstance(document.get("detail_metadata"), dict):
-                        downloaded.append(document["detail_metadata"])
-                except (ValueError, TypeError):
-                    continue
-            downloaded.append(detail_snapshot().get(result.code, {}))
-            for observed in downloaded:
-                for key, value in matching_fields(result.code, result.name, observed, urls, edition=result.edition).items():
-                    if not fields.get(key):
-                        fields[key] = value
-    supplement = REVIEWED_DETAIL_METADATA.get(result.code)
-    if supplement and not result.edition and not result.source_conflict and result.status != StandardStatus.CONFLICT and any(
-        source.name == "csres" and source.url == supplement["source"] for source in result.sources
-    ):
-        for key, value in supplement["fields"].items():
+    urls = {source.url for source in result.sources if source.name == "csres" and source.url}
+    records = read_details(db, standard, urls)
+    # Transitional fallback before the first materialization, or when a newly
+    # published identity hasn't reached the next metadata import. This reads
+    # local published evidence and reviewed files, not external sites.
+    if not records and not result.source_conflict and result.status != StandardStatus.CONFLICT:
+        evidence = detail_evidence_query(db).filter(StandardV2SourceModel.standard_id == standard.id).limit(12).all() if urls else []
+        records = list(source_records(standard, urls, [unpack(raw) for _, raw in evidence]))
+    for provider, url, data in records:
+        if provider == "mohurd":
+            fields["official_detail_url"] = url
+        for key, value in data.items():
             if not fields.get(key):
                 fields[key] = value
     return StandardDetail(**fields)
@@ -405,6 +390,10 @@ def search_standards(q: str = Query(min_length=1, max_length=200), limit: int = 
 
 @router.get("/standards/code/{code:path}", response_model=StandardDetail)
 def get_standard_by_code(code: str, db: Session = Depends(get_db)):
+    if document_number(code):
+        document = find_reviewed_document(db, code=code)
+        if document:
+            return _reviewed_document_result(document)
     standard = _repo(db).get_by_code(db, code)
     if standard is None:
         raise HTTPException(status_code=404, detail="standard not found")
@@ -452,6 +441,10 @@ def get_standard_history(standard_id: int, db: Session = Depends(get_db)):
 
 @router.post("/detail", response_model=StandardDetail)
 def get_standard_detail_endpoint(request: DetailRequest, db: Session = Depends(get_db)):
+    if request.code and document_number(request.code):
+        document = find_reviewed_document(db, code=request.code)
+        if document:
+            return _reviewed_document_result(document)
     repo = _repo(db)
     standard = repo.get_by_id(db, request.id) if request.id else None
     if standard is None and request.code:
@@ -666,6 +659,15 @@ def _live_lookup(db: Session, key: str | None, run, trace: LookupTrace | None = 
 
 @router.post("/v1/verify", response_model=VerifyResponse)
 def verify_standard(request: VerifyRequest, db: Session = Depends(get_db)):
+    document = find_reviewed_document(db, code=request.code, name=request.name)
+    if document is not None:
+        result = _reviewed_document_result(document)
+        return VerifyResponse(
+            input_code=request.code, canonical_code=result.code, name=result.name,
+            match_type="document_match", confidence=1, status=result.status, result=result,
+            sources=result.sources, message=result.message or "",
+            publish_date=result.publish_date, implement_date=result.implement_date,
+        )
     repo = _repo(db)
     standard, candidates, name_fallback = _resolve_local(db, repo, request)
     if candidates:

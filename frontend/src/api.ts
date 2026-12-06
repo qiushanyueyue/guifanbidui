@@ -69,7 +69,7 @@ export interface SearchResult {
     document_kind?: string | null;
 }
 
-export type MatchType = 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
+export type MatchType = 'document_match' | 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
     | 'code_incomplete' | 'version_unconfirmed' | 'ambiguous' | 'source_unavailable';
 
 export interface VerifyResponse {
@@ -96,7 +96,7 @@ export interface UnresolvedLookup {
     candidates: SearchResult[];
 }
 
-export type LookupState = SearchResult | UnresolvedLookup | null | 'loading' | 'error' | 'not_found';
+export type LookupState = SearchResult | UnresolvedLookup | null | 'loading' | 'error' | 'not_found' | 'demo_not_found';
 
 export const isMatchedResult = (value: LookupState | undefined): value is SearchResult =>
     typeof value === 'object' && value !== null && !('unresolved' in value);

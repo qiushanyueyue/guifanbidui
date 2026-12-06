@@ -1,3 +1,4 @@
+import { isExampleMiss } from '../utils/exampleMiss';
 import React, { useState, useEffect, useRef } from 'react';
 import './StandardDetailModal.css'; // Reuse modal styles or create new one
 
@@ -104,7 +105,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
     };
 
     const handleExcelExport = async () => {
-        const blob = await api.exportStandards(standards);
+        const exportable = standards.filter(standard => !isExampleMiss(standard.code, standard.name));
+        if (!exportable.length) return;
+        const blob = await api.exportStandards(exportable);
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;

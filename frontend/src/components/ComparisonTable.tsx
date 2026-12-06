@@ -115,21 +115,21 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
         .map((standard, index) => ({ standard, index, result: resultsMap[getResultKey(standard)] }))
         .filter(({ result }) => {
             if (filter === 'all') return true;
-            if (filter === 'not_found') return result === 'not_found';
+            if (filter === 'not_found') return result === 'not_found' || result === 'demo_not_found';
             if (!isMatchedResult(result)) return filter === 'issues';
             if (filter === 'obsolete') return ['obsolete', 'replaced'].includes(result.match_type || '') || isInactiveStatus(result.status);
             if (filter === 'update') return ['revision_missing', 'code_type_mismatch', 'code_mismatch', 'name_mismatch', 'code_incomplete'].includes(result.match_type || '');
-            return result.match_type !== 'exact';
+            return result.match_type !== 'exact' && result.match_type !== 'document_match';
         });
     const batchCounts = standards.reduce(
         (counts, standard) => {
             const result = resultsMap[getResultKey(standard)];
-            if (result === 'not_found') counts.notFound += 1;
+            if (result === 'not_found' || result === 'demo_not_found') counts.notFound += 1;
             else if (isUnresolvedLookup(result) || result === 'error') counts.issues += 1;
             else if (isMatchedResult(result)) {
                 if (result.match_type === 'exact') counts.exact += 1;
                 else if (['obsolete', 'replaced'].includes(result.match_type || '') || isInactiveStatus(result.status)) counts.obsolete += 1;
-                else counts.issues += 1;
+                else if (result.match_type !== 'document_match') counts.issues += 1;
             }
             return counts;
         },
@@ -308,11 +308,13 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
     const result = isMatchedResult(resultStatus) ? resultStatus : null;
     const unresolved = isUnresolvedLookup(resultStatus) ? resultStatus : null;
     const isLoading = resultStatus === 'loading';
+    const isExample = resultStatus === 'demo_not_found';
     const [alreadyRetried, setAlreadyRetried] = useState(false);
     const guidance = lookupGuidance(resultStatus, standard.code || '', alreadyRetried);
 
     const matchLabels: Record<string, string> = {
         exact: '完全一致',
+        document_match: '行政文件',
         revision_missing: '修订版需更新',
         code_type_mismatch: '标准属性错误',
         code_mismatch: '规范编号错误',
@@ -336,7 +338,8 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
         || isConsistent.includes('版本')
         || isConsistent.includes('修订版')
         || isConsistent.includes('年份');
-    const sourceNote = result && verificationNote(result.sources || [], Boolean(result.source_conflict));
+    const sourceNote = result && (result.source === 'normative_document'
+        ? '来源：交通运输部' : verificationNote(result.sources || [], Boolean(result.source_conflict)));
     const matchTone = !isExact || !result || result.source_conflict || result.status === 'conflict'
         ? 'issue' : hasCsresEvidence(result.sources || []) ? 'csres' : 'reference';
     const csresUrl = result?.sources?.find((source) => source.name === 'csres' && source.url)?.url;
@@ -526,7 +529,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
 
             {/* 搜建筑链接 - Updated Logic */}
             <td style={{ padding: '0 10px', textAlign: 'center' }}>
-                {soujianzhuKeyword && (
+                {!isExample && soujianzhuKeyword && (
                     <a
                         href={result?.soujianzhu_url || soujianzhuSearchUrl}
                         target="_blank"
@@ -554,7 +557,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                         onClick={() => onViewDetail(result)} className="source-action source-action--csres">
                         规范详情
                     </button>}
-                    {(!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error') && (
+                    {!isExample && (!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error') && (
                         <button
                             onClick={() => {
                                 // Direct Jump: Open CSRES search in new tab using GBK form
