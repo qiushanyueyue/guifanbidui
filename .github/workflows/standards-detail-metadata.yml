@@ -1,0 +1,58 @@
+name: standards detail metadata materialization
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/standards-detail-metadata.yml
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Plan, or persist verified details to the supplemental database table
+        type: choice
+        options: [plan, apply]
+        default: plan
+  schedule:
+    - cron: "51 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standards-v2-sync
+  cancel-in-progress: false
+
+jobs:
+  details:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.ENABLE_STANDARD_DETAIL_MATERIALIZATION == 'true') || (github.event_name == 'push' && github.event.before == '23144fe1bf24ecb4a05cf91ce3a76b70cb2bd046'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      STANDARDS_DATASET: v2
+      ENABLE_LIVE_STANDARD_REFRESH: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Require production database configuration
+        run: test -n "$DATABASE_URL"
+      - name: Plan using existing tables
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'plan'
+        run: python scripts/import_detail_metadata.py
+      - name: Materialize reviewed detail fields
+        if: github.event_name == 'schedule' || inputs.mode == 'apply'
+        run: |
+          python scripts/migrate_v2.py
+          python scripts/import_detail_metadata.py --apply
+          python scripts/import_detail_metadata.py
+      - name: Import the approved first batch once at release
+        if: github.event_name == 'push' && github.event.before == '23144fe1bf24ecb4a05cf91ce3a76b70cb2bd046'
+        run: |
+          python scripts/migrate_v2.py
+          python scripts/import_detail_metadata.py --reviewed-only
+          python scripts/import_detail_metadata.py --reviewed-only --apply
+          python scripts/import_detail_metadata.py --reviewed-only
+          python scripts/backfill_detail_metadata.py --published-db

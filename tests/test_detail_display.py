@@ -60,3 +60,37 @@ def test_detail_surfaces_known_metadata_and_keeps_partial_repeal_separate(monkey
         sample.source_conflict = True
         db.flush()
         assert get_standard_by_code(sample.code, db).summary is None
+
+
+def test_detail_materialization_uses_stored_metadata_and_does_not_change_status(monkeypatch):
+    import app.api.endpoints as endpoints
+    from app.models.models import StandardV2DetailModel
+    from app.services.detail_store import materialize
+
+    monkeypatch.setenv("STANDARDS_DATASET", "v2")
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        row = StandardV2Model(
+            code="GB 55008-2021", base_code="GB 55008-2021", normalized_code="GB 55008-2021",
+            name="混凝土结构通用规范", standard_prefix="GB", standard_number="55008",
+            standard_year="2021", status="unknown", data_quality_status="publishable",
+        )
+        db.add(row)
+        db.flush()
+        assert materialize(db)["inserted"] == 1
+        assert db.query(StandardV2DetailModel).count() == 0
+        assert materialize(db, apply=True)["inserted"] == 1
+        db.commit()
+        assert materialize(db, apply=True)["unchanged"] == 1
+        monkeypatch.setattr(endpoints, "source_records", lambda *_: (_ for _ in ()).throw(
+            AssertionError("should read database first")
+        ))
+        result = get_standard_by_code(row.code, db)
+        assert result.publisher == "中国建筑出版传媒有限公司"
+        assert result.official_detail_url
+        assert result.status == "unknown" and row.last_verified_at is None
+        assert row.publish_date is None and row.implement_date is None
+        row.source_conflict = True
+        db.flush()
+        assert not get_standard_by_code(row.code, db).official_detail_url

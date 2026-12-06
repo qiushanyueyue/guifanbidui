@@ -43,9 +43,9 @@ function StandardDetailPanel({ onClose, detail, identifiedName, identifiedCode }
     const status = detail.status;
     const statusClass = status === 'current' ? 'active' : isInactiveStatus(status) ? 'abolished' : '';
     const sources = detail.sources?.length ? detail.sources : fullDetail?.sources || [];
-    const note = verificationNote(sources, Boolean(detail.source_conflict || fullDetail?.source_conflict || status === 'conflict'));
+    const note = detail.source === 'normative_document' ? '来源：交通运输部' : verificationNote(sources, Boolean(detail.source_conflict || fullDetail?.source_conflict || status === 'conflict'));
     const csresUrl = sources.find(source => source.name === 'csres' && source.url)?.url;
-    const targetUrl = csresUrl || detail.url || fullDetail?.url;
+    const targetUrl = detail.source === 'normative_document' ? null : csresUrl || detail.url || fullDetail?.url;
     const summary = detailValue(fullDetail?.summary);
     const partialRepeal = (fullDetail?.mandatory_clause_status || detail.mandatory_clause_status) === 'partially_repealed';
     const replaces = detailValue(fullDetail?.replaces, detail.replaces);

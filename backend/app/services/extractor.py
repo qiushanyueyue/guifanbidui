@@ -9,6 +9,7 @@ import re
 from typing import List, Optional
 
 from app.models.schemas import StandardInfo
+from app.services.reviewed_documents import following_document_number
 from app.services.standard_normalizer import (
     clean_standard_name,
     extract_standard_codes,
@@ -148,13 +149,14 @@ def extract_standards_from_text(text: str) -> List[StandardInfo]:
             if not name:
                 continue
             edition_info = _parse_inline_edition(segment[match.end() :])
-            key = ("", name, edition_info.edition)
+            doc_number = following_document_number(segment[match.end() :]) or ""
+            key = (doc_number, name, edition_info.edition)
             if key in seen:
                 continue
             seen.add(key)
             standards.append(
                 StandardInfo(
-                    code="",
+                    code=doc_number,
                     name=name,
                     year=None,
                     edition=edition_info.edition,

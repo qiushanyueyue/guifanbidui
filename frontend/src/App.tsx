@@ -1,3 +1,4 @@
+import { isExampleMiss } from './utils/exampleMiss';
 import { CoverageFooter } from './components/CoverageFooter';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, type LookupState, type StandardInfo, type Stats } from './api';
@@ -49,6 +50,11 @@ function App() {
         [key]: value,
       }));
     };
+
+    if (isExampleMiss(code, name)) {
+      updateResult('demo_not_found');
+      return;
+    }
 
     updateResult('loading');
     try {

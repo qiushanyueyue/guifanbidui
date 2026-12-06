@@ -4,6 +4,7 @@ export function lookupGuidance(state: LookupState | undefined, code: string, alr
     const hasCode = Boolean(code.trim());
     const unresolved = typeof state === 'object' && state !== null && 'unresolved' in state;
     const inputHint = '请补充完整规范编号（含年份）。';
+    if (state === 'demo_not_found') return { label: '未找到', title: '未找到匹配规范', hint: '虚构示例，不代表真实规范。', retry: false };
     if (state === 'not_found' || (unresolved && state.match_type === 'not_found')) {
         return {
             label: '未找到', title: '未找到匹配规范',

@@ -47,6 +47,11 @@ jobs:
           python scripts/migrate_v2.py
       - name: Import reviewed seed into isolated CI database
         run: python scripts/import_v2_seed.py
+      - name: Materialize reviewed details twice in the isolated database
+        run: |
+          python scripts/import_detail_metadata.py
+          python scripts/import_detail_metadata.py --apply
+          python -c 'import json,subprocess; r=json.loads(subprocess.check_output(["python", "scripts/import_detail_metadata.py", "--apply"])); assert r["eligible_codes"] > 0 and r["unchanged"] > 0 and r["inserted"] == 0 and r["updated"] == 0'
       - name: Run golden decisions without live requests
         run: python scripts/run_golden_cases.py
 
@@ -108,5 +113,10 @@ jobs:
           python scripts/migrate_v2.py
       - name: Import reviewed seed into isolated PostgreSQL
         run: python scripts/import_v2_seed.py
+      - name: Materialize reviewed details twice in the isolated database
+        run: |
+          python scripts/import_detail_metadata.py
+          python scripts/import_detail_metadata.py --apply
+          python -c 'import json,subprocess; r=json.loads(subprocess.check_output(["python", "scripts/import_detail_metadata.py", "--apply"])); assert r["eligible_codes"] > 0 and r["unchanged"] > 0 and r["inserted"] == 0 and r["updated"] == 0'
       - name: Run golden decisions on PostgreSQL
         run: python scripts/run_golden_cases.py
