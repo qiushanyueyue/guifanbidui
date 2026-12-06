@@ -1,3 +1,4 @@
+import { lookupGuidance } from '../utils/lookupGuidance';
 import { hasCsresEvidence, verificationNote } from '../utils/verificationNote';
 import React, { useState } from 'react';
 import { api, isInactiveStatus, isMatchedResult, isUnresolvedLookup, STATUS_NOT_TRANSFERABLE, statusLabel, type LookupState, type StandardInfo, type SearchResult, type Stats } from '../api';
@@ -124,7 +125,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
         (counts, standard) => {
             const result = resultsMap[getResultKey(standard)];
             if (result === 'not_found') counts.notFound += 1;
-            else if (isUnresolvedLookup(result)) counts.issues += 1;
+            else if (isUnresolvedLookup(result) || result === 'error') counts.issues += 1;
             else if (isMatchedResult(result)) {
                 if (result.match_type === 'exact') counts.exact += 1;
                 else if (['obsolete', 'replaced'].includes(result.match_type || '') || isInactiveStatus(result.status)) counts.obsolete += 1;
@@ -249,20 +250,28 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             </table>
             </div>
 
-            <div className="results-note" aria-label="查新说明">
-                <strong>说明</strong>
-                <div className="match-source-legend" aria-label="完全一致的两种绿色">
-                    <span><b className="match-badge match-badge--csres">工标网核验</b> 深绿：编号、名称一致，且有工标网核验记录。</span>
-                    <span><b className="match-badge match-badge--reference">非工标网匹配</b> 浅绿：人工确认收录，非工标网核验，仅供参考。</span>
+            <aside className="results-note" aria-label="查新说明">
+                <strong>查新说明</strong>
+                <div className="results-note-groups">
+                    <section aria-label="匹配来源">
+                        <h3>匹配来源</h3>
+                        <ul className="results-note-list">
+                            <li><b className="match-badge match-badge--csres">工标网核验</b><span>编号、名称一致，有工标网核验记录。</span></li>
+                            <li><b className="match-badge match-badge--reference">非工标网匹配</b><span>人工确认收录，仅供参考。</span></li>
+                        </ul>
+                    </section>
+                    <section aria-label="查新结果">
+                        <h3>结果状态</h3>
+                        <ul className="results-note-list">
+                            <li><b className="match-badge legend-current">现行</b><span>可按当前版本继续核对。</span></li>
+                            <li><b className="match-badge legend-update">需更新</b><span>请核对编号或修订版。</span></li>
+                            <li><b className="match-badge legend-obsolete">已废止</b><span>优先查看替代规范。</span></li>
+                            <li><b className="match-badge legend-unknown">暂无法确认</b><span>缺少证据、来源不可用或信息冲突。</span></li>
+                        </ul>
+                    </section>
                 </div>
-                <div className="results-note-grid">
-                    <span><b className="legend-chip legend-current">现行</b> 可作为当前版本继续核对。</span>
-                    <span><b className="legend-chip legend-update">需更新</b> 输入版本或编号与来源不一致。</span>
-                    <span><b className="legend-chip legend-obsolete">已废止</b> 优先查看替代规范。</span>
-                    <span><b className="legend-chip legend-unknown">暂无法确认</b> 仅用于来源不可用、未检索到或信息冲突。</span>
-                </div>
-                <p>系统已按来源证据给出查新结论；正式出图或审查前仍应以发布机构原始文件作为引用依据。</p>
-            </div>
+                <p>正式出图或审查，以发布机构原文为准。</p>
+            </aside>
 
             {/* Modal Restored */}
             <StandardDetailModal
@@ -299,7 +308,8 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
     const result = isMatchedResult(resultStatus) ? resultStatus : null;
     const unresolved = isUnresolvedLookup(resultStatus) ? resultStatus : null;
     const isLoading = resultStatus === 'loading';
-    const isError = resultStatus === 'error';
+    const [alreadyRetried, setAlreadyRetried] = useState(false);
+    const guidance = lookupGuidance(resultStatus, standard.code || '', alreadyRetried);
 
     const matchLabels: Record<string, string> = {
         exact: '完全一致',
@@ -318,8 +328,8 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
     };
     const matchType = result?.match_type || unresolved?.match_type || 'unknown';
     const isExact = matchType === 'exact';
-    const matchLabel = (result || unresolved) ? (matchLabels[matchType] || '暂无法确认') : '-';
-    const isConsistent = isExact ? matchLabel : (result?.message || unresolved?.message || matchLabel);
+    const matchLabel = guidance?.label || ((result || unresolved) ? (matchLabels[matchType] || '暂无法确认') : '-');
+    const isConsistent = isExact ? matchLabel : (result?.message || (!guidance && unresolved?.message) || matchLabel);
     // The cited standard's status is unknown when the record is another standard or version.
     const displayStatus = result && STATUS_NOT_TRANSFERABLE.includes(result.match_type ?? 'unknown') ? 'unknown' : result?.status;
     const revisionMismatch = matchType === 'revision_missing'
@@ -422,17 +432,14 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
             {/* 匹配规范 */}
             <td style={{ padding: '0 10px', color: '#444', textAlign: 'center', verticalAlign: 'middle' }}>
                 {isLoading && <span style={{ color: '#999' }}>查询中...</span>}
-                {isError && <span style={{ color: 'red' }}>查询失败</span>}
-                {resultStatus === 'not_found' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px' }}>
-                        <span style={{ color: '#f59e0b', fontWeight: 'bold', fontSize: '13px' }}>未找到匹配规范</span>
-                        <button onClick={onCheck} style={{ color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }}>重试</button>
-                    </div>
-                )}
-                {unresolved && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px' }}>
-                        <span style={{ color: '#b45309', fontSize: '12px' }}>{unresolved.message}</span>
-                        <button onClick={onCheck} style={{ color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }}>重试</button>
+                {guidance && (
+                    <div className="lookup-guidance">
+                        <strong>{guidance.title}</strong>
+                        <span>{guidance.hint}</span>
+                        {guidance.retry && <button type="button" className="lookup-action" onClick={() => {
+                            setAlreadyRetried(true);
+                            onCheck();
+                        }}>重新查询</button>}
                     </div>
                 )}
                 {intakeEnabled && !result && !isLoading && (resultStatus === 'not_found' || unresolved?.match_type === 'not_found'
@@ -445,8 +452,8 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                         {intake.key === intakeKey && <span role="status" style={{display: 'block'}}>{intake.message}</span>}
                     </div>
                 )}
-                {!resultStatus && standard.code && (
-                    <button onClick={onCheck} style={{ color: '#60a5fa', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>点击查询</button>
+                {!resultStatus && (standard.code?.trim() || standard.name?.trim()) && (
+                    <button type="button" className="lookup-action" onClick={onCheck}>点击查询</button>
                 )}
 
                 {result && (
@@ -482,7 +489,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                             : (result.business_conclusion || result.status_label || statusLabel(result.status))}
                     </span>
                 )}
-                {(resultStatus === 'not_found' || unresolved) && (
+                {(guidance || unresolved) && (
                     <span style={{
                         background: '#f3f4f6',
                         color: '#6b7280',
@@ -513,7 +520,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                     )
                 ) : (
                     /* 2. Otherwise, show consistency status */
-                    isConsistent
+                    guidance ? '—' : isConsistent
                 )}
             </td>
 

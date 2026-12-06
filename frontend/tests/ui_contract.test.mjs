@@ -125,8 +125,13 @@ test('clipboard success is shown only after a completed write and failure select
 test('the bottom explanation reuses both result badge colors and labels them independently of status', () => {
   assert.match(comparisonTable, /aria-label="查新说明"[\s\S]*?match-badge--csres">工标网核验[\s\S]*?match-badge--reference">非工标网匹配/);
   assert.match(comparisonTable, /match-badge--\$\{matchTone\}/);
-  assert.match(appCss, /\.match-badge--csres\s*\{\s*background: #166534/);
-  assert.match(appCss, /\.match-badge--reference\s*\{\s*background: #e6f5e9/);
+  assert.match(appCss, /\.match-badge--csres\s*\{\s*background: #ccebd8/);
+  assert.match(appCss, /\.match-badge--reference\s*\{\s*background: #e9f6ed/);
+  assert.match(appCss, /\.match-badge\s*\{[\s\S]*?border: none/);
+  assert.doesNotMatch(appCss, /\.match-badge--reference\s*\{[^}]*border/);
+  assert.match(comparisonTable, /<h3>匹配来源<\/h3>[\s\S]*?<h3>结果状态<\/h3>/);
+  assert.match(appCss, /\.results-note-groups\s*\{[\s\S]*?max-width: 700px/);
+
 });
 
 test('detail omits empty metadata groups and preserves the partial-repeal distinction', async () => {
