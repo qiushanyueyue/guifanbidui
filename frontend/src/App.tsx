@@ -6,7 +6,7 @@ import { InputSection } from './components/InputSection';
 import { ComparisonTable } from './components/ComparisonTable';
 import { ExportModal } from './components/ExportModal';
 import { checkStandardsConcurrently } from './utils/checkStandards';
-import { acceptedCitation, withEdition } from './utils/citationActions';
+import { withEdition } from './utils/citationActions';
 import { extractLocalReferences } from './utils/localDocument';
 import './App.css';
 
@@ -184,10 +184,6 @@ function App() {
       edition: candidate.edition ?? null, revision_year: candidate.revision_year ?? null,
       amendment: candidate.amendment ?? null, year: /-(\d{4})$/.exec(candidate.code)?.[1] ?? null });
   };
-  const handleAdoptCitation = (index: number, result: SearchResult) => {
-    const citation = acceptedCitation(result);
-    if (citation) applyReference(index, citation);
-  };
 
   const handleCheckAll = async () => {
     if (standards.length === 0) return;
@@ -229,7 +225,6 @@ function App() {
           resultsMap={resultsMap}
           onCheckSingle={checkStandard}
           onSelectCandidate={handleSelectCandidate}
-          onAdoptCitation={handleAdoptCitation}
           onOpenExport={() => setIsExportOpen(true)}
           getResultKey={getResultKey}
           onClear={handleClear}
@@ -238,18 +233,6 @@ function App() {
           onUpdate={handleUpdateStandard}
           stats={stats}
         />
-
-        {/* Footer & Export Row */}
-        {standards.length > 0 && (
-          <div className="export-actions-bar">
-              <button
-                className="btn-primary export-open-button"
-                onClick={() => setIsExportOpen(true)}
-              >
-                导出规范引用
-              </button>
-          </div>
-        )}
       </main>
 
       <CoverageFooter />
