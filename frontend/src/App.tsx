@@ -7,7 +7,6 @@ import { ComparisonTable } from './components/ComparisonTable';
 import { ExportModal } from './components/ExportModal';
 import { checkStandardsConcurrently } from './utils/checkStandards';
 import { withEdition } from './utils/citationActions';
-import { extractLocalReferences } from './utils/localDocument';
 import './App.css';
 
 function App() {
@@ -94,12 +93,12 @@ function App() {
     api.getDatabaseStats().then(data => setStats(data)).catch(console.error);
   }, []);
 
-  const handleExtract = async (text: string, localOnly: boolean) => {
+  const handleExtract = async (text: string) => {
     const run = startLookupRun();
     setNotice(null);
     setIsLoading(true);
     try {
-      const extracted = localOnly ? extractLocalReferences(text) : await api.extractStandards(text);
+      const extracted = await api.extractStandards(text);
       if (lookupRun.current !== run) return;
       const nonEmptyStandards = extracted.filter((standard) => (
         Boolean(standard.code?.trim()) || Boolean(standard.name?.trim())
@@ -107,7 +106,7 @@ function App() {
       setResultsMap({}); // Clear previous results to avoid flickering or stale data
       setStandards(nonEmptyStandards);
       if (nonEmptyStandards.length === 0) {
-        setNotice({ type: 'warning', text: localOnly ? '本机未识别出标准编号；可补全编号或在下方手动添加。原文未发送。' : '未提取到规范信息，请检查输入格式，或在下方表格手动添加规范名称和编号。' });
+        setNotice({ type: 'warning', text: '未提取到规范信息，请检查输入格式，或在下方表格手动添加规范名称和编号。' });
         return;
       }
       await checkStandards(nonEmptyStandards);
