@@ -174,9 +174,9 @@ h2 {
 }
 
 .input-hint {
-  margin-left: 6px;
-  color: var(--text-muted);
-  font-size: 12px;
+  margin: 8px 0 0;
+  color: #94a3b8;
+  font-size: 11.5px;
   line-height: 1.4;
 }
 
@@ -906,6 +906,22 @@ table {
 .results-note-header p {
   margin: 0;
   color: var(--text-muted);
+}
+
+.results-note-columns {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border-color);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.results-note-columns b {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .results-note-groups {

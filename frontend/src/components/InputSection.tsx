@@ -61,10 +61,10 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 >
                     重新查新
                 </button>
-                <span className="input-hint">
-                    浏览器先筛选疑似规范片段，服务端按规则查新，不调用大模型；建议只粘贴可公开的规范清单。
-                </span>
             </div>
+            <p className="input-hint">
+                浏览器先筛选疑似规范片段，服务端按规则查新，不调用大模型；建议只粘贴可公开的规范清单。
+            </p>
         </div>
     );
 };
