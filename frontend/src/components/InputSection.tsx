@@ -45,8 +45,6 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 onChange={(e) => setText(e.target.value)}
                 placeholder="粘贴可公开的规范名称和编号，支持多行"
             />
-            <p className="import-message">浏览器先筛选疑似规范片段，服务端按规则查新，不调用大模型。</p>
-            <p className="privacy-note">建议只粘贴可公开的规范清单。</p>
 
             <div className="button-group">
                 <button
@@ -63,6 +61,9 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 >
                     重新查新
                 </button>
+                <span className="input-hint">
+                    浏览器先筛选疑似规范片段，服务端按规则查新，不调用大模型；建议只粘贴可公开的规范清单。
+                </span>
             </div>
         </div>
     );

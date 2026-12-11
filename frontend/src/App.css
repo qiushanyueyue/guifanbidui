@@ -173,18 +173,11 @@ h2 {
   border-color: #c7d2fe;
 }
 
-.import-message {
-  margin: 8px 0 0;
+.input-hint {
+  margin-left: 6px;
   color: var(--text-muted);
   font-size: 12px;
-  line-height: 1.5;
-}
-
-.privacy-note {
-  margin: 3px 0 0;
-  color: #94a3b8;
-  font-size: 11.5px;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .button-group {
@@ -694,9 +687,43 @@ table {
 
 .row-actions-meta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 2px 4px;
+}
+
+.row-meta-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.row-meta-link--soujianzhu {
+  color: #0369a1;
+}
+
+.row-meta-link--soujianzhu:hover {
+  color: #075985;
+  background: #f0f9ff;
+}
+
+.row-meta-link--search {
+  color: var(--text-muted);
+}
+
+.row-meta-link--search:hover {
+  color: var(--text-primary);
+  background: #f1f5f9;
 }
 
 .row-recheck-btn,

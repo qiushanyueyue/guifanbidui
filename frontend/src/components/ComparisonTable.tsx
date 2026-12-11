@@ -189,13 +189,12 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             <table className="comparison-grid">
                 <colgroup>
                     <col style={{ width: '4%' }} />
-                    <col style={{ width: '15%' }} />
-                    <col style={{ width: '13%' }} />
-                    <col style={{ width: '20%' }} />
+                    <col style={{ width: '19%' }} />
                     <col style={{ width: '14%' }} />
-                    <col style={{ width: '9.5%' }} />
-                    <col style={{ width: '8.5%' }} />
-                    <col style={{ width: '16%' }} />
+                    <col style={{ width: '22%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '10.5%' }} />
+                    <col style={{ width: '15.5%' }} />
                 </colgroup>
                 <thead>
                     <tr>
@@ -205,7 +204,6 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                         <th scope="col">匹配规范</th>
                         <th scope="col">业务判定</th>
                         <th scope="col" className="col-center">规范状态</th>
-                        <th scope="col" className="col-center">搜建筑</th>
                         <th scope="col" className="col-center">操作</th>
                     </tr>
                 </thead>
@@ -239,7 +237,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                                     placeholder="输入规范编号，如 GB 50016-2014"
                                 />
                             </td>
-                            <td colSpan={5}>
+                            <td colSpan={4}>
                                 <div className="empty-state-content">
                                     <strong>暂无待查规范</strong>
                                     <span>填写名称或编号后即可进入查新列表；也可以先粘贴文本，再点击“提取并查新”。</span>
@@ -544,20 +542,6 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                 )}
             </td>
 
-            {/* 搜建筑链接 */}
-            <td className="col-center">
-                {!isExample && soujianzhuKeyword && (
-                    <a
-                        href={result?.soujianzhu_url || soujianzhuSearchUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`source-action ${result?.soujianzhu_url ? 'source-action--soujianzhu' : 'source-action--search'}`}
-                    >
-                        {result?.soujianzhu_url ? "搜建筑链接" : "搜建筑搜索"}
-                    </a>
-                )}
-            </td>
-
             {/* 详细信息 & 操作 */}
             <td className="col-center">
                 <div className="row-actions">
@@ -591,6 +575,17 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                     )}
 
                     <div className="row-actions-meta">
+                        {!isExample && soujianzhuKeyword && (
+                            <a
+                                href={result?.soujianzhu_url || soujianzhuSearchUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={result?.soujianzhu_url ? '前往搜建筑查看' : '在搜建筑搜索该规范'}
+                                className={`row-meta-link ${result?.soujianzhu_url ? 'row-meta-link--soujianzhu' : 'row-meta-link--search'}`}
+                            >
+                                {result?.soujianzhu_url ? '搜建筑↗' : '搜建筑搜索'}
+                            </a>
+                        )}
                         {result && (
                             <button
                                 type="button"

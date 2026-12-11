@@ -60,14 +60,14 @@ test('source search links remain available when the local lookup is missing', ()
   assert.match(comparisonTable, /工标网搜索/);
 });
 
-test('soujianzhu and csres actions share one compact polished button style', () => {
+test('csres actions keep one compact polished button style and soujianzhu remains a secondary link', () => {
   assert.doesNotMatch(comparisonTable, /sourceActionStyle/);
   assert.match(appCss, /\.source-action\s*\{[\s\S]*?width:\s*84px/);
   assert.match(appCss, /\.source-action\s*\{[\s\S]*?border-radius:\s*7px/);
   assert.match(appCss, /\.source-action:hover/);
   assert.match(appCss, /\.source-action:focus-visible/);
-  assert.match(comparisonTable, /source-action--soujianzhu/);
-  assert.match(comparisonTable, /source-action--search/);
+  assert.match(comparisonTable, /row-meta-link--soujianzhu/);
+  assert.match(comparisonTable, /row-meta-link--search/);
   assert.match(comparisonTable, /source-action--csres/);
   assert.match(comparisonTable, /source-action--csres-search/);
 });
