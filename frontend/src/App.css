@@ -293,27 +293,41 @@ button:focus-visible {
   background: var(--primary-soft);
 }
 
-/* Source Action Buttons (calm tinted outline style, preserves 84x36 contract) */
+/* Source Action Buttons (identical 84x36 outer box for <a> and <button>, refined pill-card style) */
 .source-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 84px;
   min-width: 84px;
   max-width: 84px;
+  height: 36px;
   min-height: 36px;
-  padding: 5px 8px;
+  padding: 0 8px;
+  margin: 0;
   flex: 0 0 84px;
   border: 1px solid transparent;
   border-radius: 7px;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 1;
   letter-spacing: 0.01em;
   white-space: nowrap;
   text-decoration: none;
+  vertical-align: middle;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.04);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+a.source-action,
+button.source-action {
+  height: 36px;
+  padding: 0 8px;
+  margin: 0;
+  line-height: 1;
 }
 
 .source-action--soujianzhu {
@@ -329,13 +343,13 @@ button:focus-visible {
 }
 
 .source-action--search {
-  background: #f8fafc;
+  background: #ffffff;
   border-color: #cbd5e1;
   color: #475569;
 }
 
 .source-action--search:hover {
-  background: #f1f5f9;
+  background: #f8fafc;
   border-color: #94a3b8;
   color: #1e293b;
 }
@@ -353,20 +367,21 @@ button:focus-visible {
 }
 
 .source-action--csres-search {
-  background: #f8fafc;
+  background: #ffffff;
   border-color: #cbd5e1;
-  color: #334155;
+  color: #475569;
 }
 
 .source-action--csres-search:hover {
-  background: #f1f5f9;
+  background: #f8fafc;
   border-color: #94a3b8;
   color: #0f172a;
 }
 
 .source-action:hover {
   text-decoration: none;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.08);
 }
 
 .source-action:focus-visible {
@@ -375,6 +390,7 @@ button:focus-visible {
 }
 
 .source-action:active {
+  transform: translateY(0);
   box-shadow: none;
 }
 
@@ -1171,7 +1187,10 @@ table {
     margin-left: 0;
   }
 
-  .source-action {
+  .source-action,
+  a.source-action,
+  button.source-action {
+    height: 44px;
     min-height: 44px;
   }
 }

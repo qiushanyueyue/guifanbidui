@@ -26,7 +26,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
             const localText = await readLocalDocument(files[0]);
             setText(localText);
             setFromFile(true);
-            setImportMessage('文件已导入，原文留在本机；查新仅发送识别出的规范名称、编号和版次。');
+            setImportMessage('已读取本地纯文本到上方输入框（未上传原文）；点击「提取并查新」后，浏览器本地正则提取编号，仅发送规范名称、编号和版次进行查新。');
         } catch (error) {
             setImportMessage(error instanceof Error ? error.message : '读取失败，请检查文件格式。');
         } finally { setImporting(false); }
@@ -83,7 +83,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
             />
 
             {importMessage && <p className="import-message" role="status">{importMessage}</p>}
-            {!fromFile && <p className="import-message">粘贴文本查新会发送到网站处理；内部文档请用「导入文件」在本机识别。</p>}
+            {!fromFile && <p className="import-message">直接粘贴文本会发送到网站提取规范；若含敏感内容，可点击或拖入 .txt / .docx 文件（≤5 MB，非 OCR），浏览器本地按正则提取编号，仅上传规范名称、编号和版次查新。</p>}
             <div className="button-group">
                 <input type="file" ref={fileInput} accept=".txt,.docx" hidden
                     onChange={event => {
