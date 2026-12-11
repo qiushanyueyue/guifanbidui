@@ -272,7 +272,10 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             </div>
 
             <aside className="results-note" aria-label="查新说明">
-                <strong>查新说明</strong>
+                <div className="results-note-header">
+                    <strong>查新说明</strong>
+                    <p>正式出图或审查，以发布机构原文为准。</p>
+                </div>
                 <div className="results-note-groups">
                     <section aria-label="匹配来源">
                         <h3>匹配来源</h3>
@@ -281,9 +284,9 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                             <li><b className="match-badge match-badge--reference">非工标网匹配</b><span>人工确认收录，仅供参考。</span></li>
                         </ul>
                     </section>
-                    <section aria-label="查新结果">
+                    <section aria-label="结果状态">
                         <h3>结果状态</h3>
-                        <ul className="results-note-list">
+                        <ul className="results-note-list results-note-list--statuses">
                             <li><b className="match-badge legend-current">现行</b><span>可按当前版本继续核对。</span></li>
                             <li><b className="match-badge legend-update">需更新</b><span>请核对编号或修订版。</span></li>
                             <li><b className="match-badge legend-obsolete">已废止</b><span>优先查看替代规范。</span></li>
@@ -291,7 +294,6 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                         </ul>
                     </section>
                 </div>
-                <p>正式出图或审查，以发布机构原文为准。</p>
             </aside>
 
             <StandardDetailModal

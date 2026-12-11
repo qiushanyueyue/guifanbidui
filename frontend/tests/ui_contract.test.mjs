@@ -130,8 +130,10 @@ test('the bottom explanation reuses both result badge colors and labels them ind
   assert.match(appCss, /\.match-badge\s*\{[\s\S]*?border: none/);
   assert.doesNotMatch(appCss, /\.match-badge--reference\s*\{[^}]*border/);
   assert.match(comparisonTable, /<h3>匹配来源<\/h3>[\s\S]*?<h3>结果状态<\/h3>/);
-  assert.match(appCss, /\.results-note-groups\s*\{[\s\S]*?max-width: 700px/);
-
+  assert.doesNotMatch(appCss, /\.results-note-groups\s*\{[^}]*max-width/);
+  assert.match(appCss, /\.results-note-list--statuses\s*\{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(appCss, /@media \(max-width: 768px\)\s*\{[\s\S]*?\.results-note-groups\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(comparisonTable, /className="results-note-header"[\s\S]*?正式出图或审查，以发布机构原文为准。/);
 });
 
 test('detail omits empty metadata groups and preserves the partial-repeal distinction', async () => {
