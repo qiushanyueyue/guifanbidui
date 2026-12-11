@@ -14,6 +14,19 @@ from difflib import SequenceMatcher
 from typing import Iterable
 
 
+_CERT_RULE_RE = re.compile(
+    r"(?<![A-Z0-9])(?P<family>CCCF\s*-\s*CPRZ|CNCA\s*-\s*C\d{2})"
+    r"\s*-\s*(?P<serial>\d{2})\s*[:：]\s*(?P<year>\d{4})(?![A-Z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _build_cert_rule(match):
+    family = re.sub(r"\s+", "", match.group("family")).upper()
+    serial, year = match.group("serial", "year")
+    return ParsedStandardCode(match.group(0), f"{family}-{serial}:{year}", family, serial, year)
+
+
 _PREFIX = (
     r"(?:GB(?:\s*/?\s*T)?|JGJ(?:\s*/?\s*T)?|CJJ(?:\s*/?\s*T)?|"
     r"CJ(?:\s*/?\s*T)?|DBJ(?:\s*/?\s*T)?|DB(?:\s*/?\s*T)?|\u5efa\u6807|"
@@ -133,6 +146,9 @@ def parse_standard_code(value: str | None) -> ParsedStandardCode | None:
         return None
     text = _normalize_code_punctuation(str(value)).strip().replace("（", "(").replace("）", ")")
     match = _CODE_WITH_YEAR_RE.search(text)
+    cert_match = _CERT_RULE_RE.search(text)
+    if cert_match and (not match or cert_match.start() <= match.start()):
+        return _build_cert_rule(cert_match)
     if match:
         parsed = _build_match(match)
         return None if _is_spurious_isolated_prefix(parsed) else parsed
@@ -157,8 +173,14 @@ def extract_standard_codes(text: str | None) -> list[ParsedStandardCode]:
     found: list[ParsedStandardCode] = []
     seen: set[str] = set()
     occupied: list[tuple[int, int]] = []
+    cert_matches = list(_CERT_RULE_RE.finditer(text))
+    candidates = [(m.start(), m, _build_cert_rule(m)) for m in cert_matches]
+    cert_spans = [m.span() for m in cert_matches]
     for match in _CODE_WITH_YEAR_RE.finditer(text):
-        parsed = _build_match(match)
+        if any(start < match.end() and match.start() < end for start, end in cert_spans):
+            continue
+        candidates.append((match.start(), match, _build_match(match)))
+    for _, match, parsed in sorted(candidates, key=lambda item: item[0]):
         if _is_spurious_isolated_prefix(parsed):
             continue
         if parsed.normalized not in seen:

@@ -161,6 +161,12 @@ class StandardV2Repo:
         )
 
     @classmethod
+    def published_identities(cls, db: Session):
+        return cls._published(db).with_entities(
+            StandardV2Model.id, StandardV2Model.status, StandardV2Model.source_conflict,
+        )
+
+    @classmethod
     def count_by_status(cls, db: Session) -> dict[str, int]:
         counts = {status.value: 0 for status in StandardStatus}
         rows = cls._published(db).with_entities(

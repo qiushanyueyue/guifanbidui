@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -273,6 +274,21 @@ class StandardV2SourceModel(Base):
     fetched_at = Column(DateTime, nullable=True)
 
 
+class StandardV2DetailModel(Base):
+    """Supplementary display metadata; never status or replacement evidence."""
+
+    __tablename__ = "standard_v2_details"
+
+    standard_id = Column(Integer, ForeignKey("standards_v2.id", ondelete="CASCADE"), primary_key=True)
+    source_name = Column(String(40), primary_key=True)
+    source_url = Column(String(1000), nullable=False)
+    standard_code = Column(String(120), nullable=False)
+    standard_name = Column(String(500), nullable=False)
+    edition = Column(String(80), nullable=True)
+    fields = Column(JSON, nullable=False)
+    stored_at = Column(DateTime, nullable=False, default=utc_now)
+
+
 class StandardV2RelationModel(Base):
     __tablename__ = "standard_v2_relations"
     __table_args__ = (
@@ -383,3 +399,22 @@ class StandardChunkModel(Base):
     content = Column(Text, nullable=True)
     embedding_ref = Column(String(300), nullable=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
+
+
+class StandardIntakeModel(Base):
+    __tablename__ = "standard_intake"
+    __table_args__ = (
+        UniqueConstraint("code", "name_key", name="uq_standard_intake_identity"),
+        Index("ix_standard_intake_queue", "status", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(120), nullable=False)
+    name = Column(String(160), nullable=False)
+    name_key = Column(String(160), nullable=False)
+    status = Column(String(25), nullable=False, default="queued")
+    attempts = Column(Integer, nullable=False, default=0)
+    reason = Column(String(30), nullable=True)
+    evidence_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
+    updated_at = Column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)

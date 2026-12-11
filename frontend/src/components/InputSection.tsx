@@ -1,3 +1,4 @@
+import { EXAMPLE_MISS_CODE, EXAMPLE_MISS_NAME } from '../utils/exampleMiss';
 import React, { useState } from 'react';
 
 interface InputSectionProps {
@@ -17,7 +18,8 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
 (4)《汽车库、修车库、停车场设计防火规范》GB 50067-2014
 (5)《办公建筑设计标准》JGJ 67-2019
 (6)《地铁设计规范》（GB 50157-2003）
-(7)《公路工程基本建设项目设计文件编制办法》`;
+(7)《公路工程基本建设项目设计文件编制办法》
+(8)《${EXAMPLE_MISS_NAME}》${EXAMPLE_MISS_CODE}`;
 
     const handleExampleClick = () => {
         setText(EXAMPLE_TEXT);

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
@@ -44,6 +45,8 @@ from app.models.schemas import (
 )
 from app.repositories.standard_repo import StandardRepo
 from app.repositories.standard_v2_repo import StandardV2Repo
+from app.services.detail_store import detail_evidence_query, read_details, source_records, unpack
+from app.services.reviewed_documents import document_number, find_reviewed_document
 from app.services.extractor import extract_standards_from_text
 from app.services.standard_matcher import assess_standard_match
 from app.services.business_conclusion import business_conclusion
@@ -63,6 +66,7 @@ from app.services.live_verification import (
     verify_live,
 )
 from app.services.standard_normalizer import normalized_name, parse_standard_code
+from app.services.standard_intake import QueueFull, submit
 from app.sources.soujianzhu import canonical_soujianzhu_full_text_url
 
 logger = logging.getLogger(__name__)
@@ -222,25 +226,54 @@ def _detail(db: Session, standard: StandardModel) -> StandardDetail:
     return StandardDetail(**payload)
 
 
-def _detail_v2(db: Session, standard: StandardV2Model) -> StandardDetail:
+def _reviewed_document_result(row) -> StandardDetail:
+    return StandardDetail(
+        name=row.title, code=row.document_number, normalized_code=row.document_number,
+        url=row.source_url, official_detail_url=row.source_url, source="normative_document",
+        status=StandardStatus.UNKNOWN, status_label="暂无法确认现行状态",
+        document_kind=row.document_kind, publish_date=row.publish_date,
+        release_date=row.publish_date, implement_date=row.implement_date, department="中华人民共和国交通部",
+        match_type="document_match", message="已匹配文件和正式文号；现行状态需另核",
+        sources=[SourceInfo(name=row.source_name, url=row.source_url, code=row.document_number, name_text=row.title)],
+    )
+
+
+def _standard_detail(db: Session, standard: StandardV2Model | StandardModel) -> StandardDetail:
+    if not isinstance(standard, StandardV2Model):
+        return _detail(db, standard)
     result = _result_v2(db, standard)
-    replaces_codes = (
+    # Read the already validated outgoing relation only. A partial repeal
+    # cannot appear here as a whole-standard replacement.
+    predecessors = (
         db.query(StandardV2Model.base_code)
-        .join(StandardV2RelationModel, StandardV2RelationModel.source_standard_id == StandardV2Model.id)
-        .filter(StandardV2RelationModel.target_standard_id == standard.id)
-        .filter(StandardV2RelationModel.relation_type == "replaced_by")
+        .join(StandardV2RelationModel, StandardV2RelationModel.target_standard_id == StandardV2Model.id)
+        .filter(StandardV2RelationModel.source_standard_id == standard.id,
+                StandardV2RelationModel.relation_type == "replaces")
         .order_by(StandardV2RelationModel.id)
         .all()
     )
-    payload = result.model_dump()
-    payload.update(
-        replaces="; ".join(code for (code,) in replaces_codes) or None,
-        department=standard.issuing_authority or "-",
-        release_date=standard.publish_date or "-",
-        implement_date=standard.implement_date or "-",
-        obsolete_date=standard.abolish_date or "-",
+    fields = result.model_dump()
+    fields.update(
+        department=result.issuing_authority,
+        release_date=result.publish_date,
+        obsolete_date=result.abolish_date,
+        replaces="; ".join(dict.fromkeys(code for (code,) in predecessors)) or None,
     )
-    return StandardDetail(**payload)
+    urls = {source.url for source in result.sources if source.name == "csres" and source.url}
+    records = read_details(db, standard, urls)
+    # Transitional fallback before the first materialization, or when a newly
+    # published identity hasn't reached the next metadata import. This reads
+    # local published evidence and reviewed files, not external sites.
+    if not records and not result.source_conflict and result.status != StandardStatus.CONFLICT:
+        evidence = detail_evidence_query(db).filter(StandardV2SourceModel.standard_id == standard.id).limit(12).all() if urls else []
+        records = list(source_records(standard, urls, [unpack(raw) for _, raw in evidence]))
+    for provider, url, data in records:
+        if provider == "mohurd":
+            fields["official_detail_url"] = url
+        for key, value in data.items():
+            if not fields.get(key):
+                fields[key] = value
+    return StandardDetail(**fields)
 
 
 def _latest_sync(db: Session) -> SyncRunModel | None:
@@ -310,6 +343,28 @@ def _health_payload(db: Session) -> HealthResponse:
     )
 
 
+class IntakeRequest(BaseModel):
+    code: str = Field(min_length=3, max_length=100)
+    name: str = Field(min_length=2, max_length=150)
+
+
+@router.get("/standard-intake/capability")
+def standard_intake_capability():
+    return {"enabled": os.getenv("ENABLE_STANDARD_INTAKE", "").lower() == "true" and database_is_configured()}
+
+
+@router.post("/standard-intake", status_code=202)
+def request_standard_intake(request: IntakeRequest, db: Session = Depends(get_db)):
+    if os.getenv("ENABLE_STANDARD_INTAKE", "").lower() != "true" or not database_is_configured():
+        raise HTTPException(503, "申请收录暂未开放")
+    try:
+        return {"status": submit(db, raw_code=request.code, raw_name=request.name)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except QueueFull as exc:
+        raise HTTPException(429, "今日申请较多，请明天再试") from exc
+
+
 @router.post("/extract", response_model=ExtractionResponse)
 def extract_standards(request: ExtractionRequest):
     return ExtractionResponse(standards=extract_standards_from_text(request.text))
@@ -335,10 +390,14 @@ def search_standards(q: str = Query(min_length=1, max_length=200), limit: int = 
 
 @router.get("/standards/code/{code:path}", response_model=StandardDetail)
 def get_standard_by_code(code: str, db: Session = Depends(get_db)):
+    if document_number(code):
+        document = find_reviewed_document(db, code=code)
+        if document:
+            return _reviewed_document_result(document)
     standard = _repo(db).get_by_code(db, code)
     if standard is None:
         raise HTTPException(status_code=404, detail="standard not found")
-    return _detail_v2(db, standard) if isinstance(standard, StandardV2Model) else _detail(db, standard)
+    return _standard_detail(db, standard)
 
 
 @router.get("/standards/{standard_id}", response_model=StandardDetail)
@@ -346,7 +405,7 @@ def get_standard_by_id(standard_id: int, db: Session = Depends(get_db)):
     standard = _repo(db).get_by_id(db, standard_id)
     if standard is None:
         raise HTTPException(status_code=404, detail="standard not found")
-    return _detail_v2(db, standard) if isinstance(standard, StandardV2Model) else _detail(db, standard)
+    return _standard_detail(db, standard)
 
 
 @router.get("/standards/{standard_id}/sources", response_model=list[SourceInfo])
@@ -382,6 +441,10 @@ def get_standard_history(standard_id: int, db: Session = Depends(get_db)):
 
 @router.post("/detail", response_model=StandardDetail)
 def get_standard_detail_endpoint(request: DetailRequest, db: Session = Depends(get_db)):
+    if request.code and document_number(request.code):
+        document = find_reviewed_document(db, code=request.code)
+        if document:
+            return _reviewed_document_result(document)
     repo = _repo(db)
     standard = repo.get_by_id(db, request.id) if request.id else None
     if standard is None and request.code:
@@ -392,7 +455,46 @@ def get_standard_detail_endpoint(request: DetailRequest, db: Session = Depends(g
         # Keep the legacy modal contract without claiming a missing result is
         # current or performing a live third-party request.
         return StandardDetail(code=request.code or "", name="", status=StandardStatus.UNKNOWN)
-    return _detail_v2(db, standard) if isinstance(standard, StandardV2Model) else _detail(db, standard)
+    return _standard_detail(db, standard)
+
+
+_COVERAGE_NAMES = {
+    "csres": "工标网", "ndls": "国家数字标准馆", "soujianzhu": "搜建筑",
+    "mohurd": "住建部", "samr": "市场监管总局", "openstd": "国家标准全文公开",
+}
+
+
+@router.get("/verification-coverage")
+def verification_coverage(db: Session = Depends(get_db)):
+    """Report published identity counts, not crawler attempts or raw uploads."""
+    if not _use_v2(db):
+        raise HTTPException(503, "核验统计暂不可用")
+    identities = {sid: (normalize_status(state), conflict) for sid, state, conflict in StandardV2Repo.published_identities(db)}
+    by_site = {s: {} for s in _COVERAGE_NAMES}
+    for sid, name, raw_state, when in db.query(
+        StandardV2SourceModel.standard_id, StandardV2SourceModel.source_name,
+        StandardV2SourceModel.observed_status, StandardV2SourceModel.fetched_at,
+    ).filter(
+        StandardV2SourceModel.source_name.in_(_COVERAGE_NAMES),
+        StandardV2SourceModel.source_url.isnot(None), StandardV2SourceModel.source_url != "",
+    ).order_by(StandardV2SourceModel.fetched_at.desc(), StandardV2SourceModel.id.desc()):
+        if when is not None and sid in identities:
+            by_site[name].setdefault(sid, (normalize_status(raw_state), when))
+    sites = []
+    verified = set()
+    conflicts = {sid for sid, (state, flag) in identities.items() if flag or state == StandardStatus.CONFLICT}
+    for name, entries in by_site.items():
+        good = {sid: when for sid, (state, when) in entries.items()
+                if sid not in conflicts and state == identities[sid][0] and
+                state not in {StandardStatus.UNKNOWN, StandardStatus.CONFLICT}}
+        if not good:
+            continue
+        verified.update(good)
+        latest = max(good.values())
+        latest = latest.replace(tzinfo=timezone.utc) if latest.tzinfo is None else latest
+        sites.append({"name": _COVERAGE_NAMES[name], "count": len(good), "last_checked": latest.isoformat()})
+    return {"sites": sites, "verified_total": len(verified), "reference_only": len(identities) - len(verified) - len(conflicts),
+            "conflicts": len(conflicts)}
 
 
 @router.get("/stats", response_model=StatsResponse)
@@ -557,6 +659,15 @@ def _live_lookup(db: Session, key: str | None, run, trace: LookupTrace | None = 
 
 @router.post("/v1/verify", response_model=VerifyResponse)
 def verify_standard(request: VerifyRequest, db: Session = Depends(get_db)):
+    document = find_reviewed_document(db, code=request.code, name=request.name)
+    if document is not None:
+        result = _reviewed_document_result(document)
+        return VerifyResponse(
+            input_code=request.code, canonical_code=result.code, name=result.name,
+            match_type="document_match", confidence=1, status=result.status, result=result,
+            sources=result.sources, message=result.message or "",
+            publish_date=result.publish_date, implement_date=result.implement_date,
+        )
     repo = _repo(db)
     standard, candidates, name_fallback = _resolve_local(db, repo, request)
     if candidates:

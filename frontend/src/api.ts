@@ -69,7 +69,7 @@ export interface SearchResult {
     document_kind?: string | null;
 }
 
-export type MatchType = 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'name_only' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
+export type MatchType = 'document_match' | 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'name_only' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
     | 'code_incomplete' | 'version_unconfirmed' | 'ambiguous' | 'source_unavailable';
 
 export interface VerifyResponse {
@@ -96,7 +96,7 @@ export interface UnresolvedLookup {
     candidates: SearchResult[];
 }
 
-export type LookupState = SearchResult | UnresolvedLookup | null | 'loading' | 'error' | 'not_found';
+export type LookupState = SearchResult | UnresolvedLookup | null | 'loading' | 'error' | 'not_found' | 'demo_not_found';
 
 export const isMatchedResult = (value: LookupState | undefined): value is SearchResult =>
     typeof value === 'object' && value !== null && !('unresolved' in value);
@@ -116,8 +116,9 @@ export interface SourceInfo {
     parse_status: string;
 }
 
-export interface StandardDetail {
-    id?: number;
+export interface StandardDetail extends SearchResult {
+    summary?: string | null;
+    official_detail_url?: string | null;
     department: string;
     release_date: string;
     implement_date: string;
@@ -158,7 +159,26 @@ export interface Stats {
     conflict: number;
 }
 
+export interface VerificationCoverage {
+    sites: { name: string; count: number; last_checked: string; }[];
+    verified_total: number;
+    reference_only: number;
+    conflicts: number;
+}
+
 export const api = {
+    getVerificationCoverage: async (signal?: AbortSignal): Promise<VerificationCoverage> => {
+        const response = await http.get('/verification-coverage', { signal });
+        return response.data;
+    },
+    isStandardIntakeEnabled: async (signal?: AbortSignal): Promise<boolean> => {
+        const response = await http.get('/standard-intake/capability', { signal });
+        return response.data.enabled === true;
+    },
+    requestStandardIntake: async (code: string, name: string): Promise<{status: 'queued' | 'already_requested' | 'already_listed'}> => {
+        const response = await http.post('/standard-intake', { code, name });
+        return response.data;
+    },
     extractStandards: async (text: string): Promise<StandardInfo[]> => {
         const response = await http.post(`/extract`, { text });
         return response.data.standards;
@@ -179,8 +199,8 @@ export const api = {
         return response.data;
     },
 
-    getStandardDetail: async (url?: string, code?: string): Promise<StandardDetail> => {
-        const response = await http.post(`/detail`, { url, code });
+    getStandardDetail: async (url?: string, code?: string, id?: number, signal?: AbortSignal): Promise<StandardDetail> => {
+        const response = await http.post(`/detail`, { url, code, id }, { signal });
         return response.data;
     },
 

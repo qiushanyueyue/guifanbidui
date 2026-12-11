@@ -1,3 +1,5 @@
+import { lookupGuidance } from '../utils/lookupGuidance';
+import { hasCsresEvidence, verificationNote } from '../utils/verificationNote';
 import React, { useState } from 'react';
 import { api, isInactiveStatus, isMatchedResult, isUnresolvedLookup, STATUS_NOT_TRANSFERABLE, statusLabel, type LookupState, type StandardInfo, type SearchResult, type Stats } from '../api';
 import { StandardDetailModal } from './StandardDetailModal';
@@ -17,12 +19,6 @@ const formatDataUpdatedAt = (value: string | null): string => {
         minute: '2-digit',
         hour12: false,
     }).format(parsed).replaceAll('/', '.');
-};
-
-const isLikelyNonNationalStandard = (code: string): boolean => {
-    const normalized = code.trim().toUpperCase();
-    if (!normalized) return false;
-    return /^(DB|DBJ|T\/|CECS|Q\/)/.test(normalized) || /^\d{2}[GJSTX]\d{2,}/.test(normalized);
 };
 
 interface ComparisonTableProps {
@@ -65,6 +61,19 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
     const [filter, setFilter] = useState<'all' | 'issues' | 'obsolete' | 'update' | 'not_found'>('all');
     const [emptyDraft, setEmptyDraft] = useState({ name: '', code: '' });
 
+    const [intakeEnabled, setIntakeEnabled] = useState(false);
+    React.useEffect(() => {
+        const controller = new AbortController();
+        api.isStandardIntakeEnabled(controller.signal)
+            .then(enabled => { if (!controller.signal.aborted) setIntakeEnabled(enabled); })
+            .catch(() => { if (!controller.signal.aborted) setIntakeEnabled(false); });
+        return () => controller.abort();
+    }, []);
+
+    // checkStandard logic REMOVED (moved to App.tsx)
+
+    // global checkTrigger effect REMOVED (handled in App.tsx)
+
     const handleViewDetail = (detail: SearchResult, std: StandardInfo) => {
         setSelectedStandard({
             detail,
@@ -106,23 +115,23 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
         .map((standard, index) => ({ standard, index, result: resultsMap[getResultKey(standard)] }))
         .filter(({ result }) => {
             if (filter === 'all') return true;
-            if (filter === 'not_found') return result === 'not_found';
+            if (filter === 'not_found') return result === 'not_found' || result === 'demo_not_found';
             if (!isMatchedResult(result)) return filter === 'issues';
             if (filter === 'obsolete') return ['obsolete', 'replaced'].includes(result.match_type || '') || isInactiveStatus(result.status);
             if (filter === 'update') return ['revision_missing', 'code_type_mismatch', 'code_mismatch', 'name_mismatch', 'code_incomplete'].includes(result.match_type || '');
-            return result.match_type !== 'exact';
+            return result.match_type !== 'exact' && result.match_type !== 'document_match';
         });
 
     const batchCounts = standards.reduce(
         (counts, standard) => {
             const result = resultsMap[getResultKey(standard)];
             if (result === 'loading') counts.loading += 1;
-            else if (result === 'not_found') counts.notFound += 1;
-            else if (isUnresolvedLookup(result)) counts.issues += 1;
+            else if (result === 'not_found' || result === 'demo_not_found') counts.notFound += 1;
+            else if (isUnresolvedLookup(result) || result === 'error') counts.issues += 1;
             else if (isMatchedResult(result)) {
                 if (result.match_type === 'exact') counts.exact += 1;
                 else if (['obsolete', 'replaced'].includes(result.match_type || '') || isInactiveStatus(result.status)) counts.obsolete += 1;
-                else counts.issues += 1;
+                else if (result.match_type !== 'document_match') counts.issues += 1;
             }
             if (result && result !== 'loading') counts.completed += 1;
             return counts;
@@ -232,6 +241,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                     ) : visibleStandards.map(({ standard: std, index }) => (
                             <StandardRowControlled
                                 key={getResultKey(std)}
+                                intakeEnabled={intakeEnabled}
                                 index={index + 1}
                                 standard={std}
                                 resultStatus={resultsMap[getResultKey(std)]}
@@ -247,16 +257,28 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             </table>
             </div>
 
-            <div className="results-note" aria-label="查新说明">
-                <strong>说明</strong>
-                <div className="results-note-grid">
-                    <span><b className="legend-chip legend-current">现行</b> 可作为当前版本继续核对。</span>
-                    <span><b className="legend-chip legend-update">需更新</b> 输入版本或编号与来源不一致。</span>
-                    <span><b className="legend-chip legend-obsolete">已废止</b> 优先查看替代规范。</span>
-                    <span><b className="legend-chip legend-unknown">暂无法确认</b> 仅用于来源不可用、未检索到或信息冲突。</span>
+            <aside className="results-note" aria-label="查新说明">
+                <strong>查新说明</strong>
+                <div className="results-note-groups">
+                    <section aria-label="匹配来源">
+                        <h3>匹配来源</h3>
+                        <ul className="results-note-list">
+                            <li><b className="match-badge match-badge--csres">工标网核验</b><span>编号、名称一致，有工标网核验记录。</span></li>
+                            <li><b className="match-badge match-badge--reference">非工标网匹配</b><span>人工确认收录，仅供参考。</span></li>
+                        </ul>
+                    </section>
+                    <section aria-label="查新结果">
+                        <h3>结果状态</h3>
+                        <ul className="results-note-list">
+                            <li><b className="match-badge legend-current">现行</b><span>可按当前版本继续核对。</span></li>
+                            <li><b className="match-badge legend-update">需更新</b><span>请核对编号或修订版。</span></li>
+                            <li><b className="match-badge legend-obsolete">已废止</b><span>优先查看替代规范。</span></li>
+                            <li><b className="match-badge legend-unknown">暂无法确认</b><span>缺少证据、来源不可用或信息冲突。</span></li>
+                        </ul>
+                    </section>
                 </div>
-                <p>系统已按来源证据给出查新结论；正式出图或审查前仍应以发布机构原始文件作为引用依据。</p>
-            </div>
+                <p>正式出图或审查，以发布机构原文为准。</p>
+            </aside>
 
             <StandardDetailModal
                 isOpen={isModalOpen}
@@ -277,6 +299,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
 };
 
 interface StandardRowControlledProps {
+    intakeEnabled: boolean;
     index: number;
     standard: StandardInfo;
     resultStatus: LookupState | undefined;
@@ -288,14 +311,17 @@ interface StandardRowControlledProps {
     onFeedback: () => void;
 }
 
-const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, standard, resultStatus, onCheck, onSelectCandidate, onViewDetail, onRemove, onUpdate, onFeedback }) => {
+const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEnabled, index, standard, resultStatus, onCheck, onSelectCandidate, onViewDetail, onRemove, onUpdate, onFeedback }) => {
     const result = isMatchedResult(resultStatus) ? resultStatus : null;
     const unresolved = isUnresolvedLookup(resultStatus) ? resultStatus : null;
     const isLoading = resultStatus === 'loading';
-    const isError = resultStatus === 'error';
+    const isExample = resultStatus === 'demo_not_found';
+    const [alreadyRetried, setAlreadyRetried] = useState(false);
+    const guidance = lookupGuidance(resultStatus, standard.code || '', alreadyRetried);
 
     const matchLabels: Record<string, string> = {
         exact: '完全一致',
+        document_match: '行政文件',
         revision_missing: '修订版需更新',
         code_type_mismatch: '标准属性错误',
         code_mismatch: '规范编号错误',
@@ -312,14 +338,18 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
     };
     const matchType = result?.match_type || unresolved?.match_type || 'unknown';
     const isExact = matchType === 'exact';
-    const matchLabel = (result || unresolved) ? (matchLabels[matchType] || '暂无法确认') : '-';
-    const isIssue = !isExact;
-    const isConsistent = isExact ? matchLabel : (result?.message || unresolved?.message || matchLabel);
+    const matchLabel = guidance?.label || ((result || unresolved) ? (matchLabels[matchType] || '暂无法确认') : '-');
+    const isConsistent = isExact ? matchLabel : (result?.message || (!guidance && unresolved?.message) || matchLabel);
+    // The cited standard's status is unknown when the record is another standard or version.
     const displayStatus = result && STATUS_NOT_TRANSFERABLE.includes(result.match_type ?? 'unknown') ? 'unknown' : result?.status;
     const revisionMismatch = matchType === 'revision_missing'
         || isConsistent.includes('版本')
         || isConsistent.includes('修订版')
         || isConsistent.includes('年份');
+    const sourceNote = result && (result.source === 'normative_document'
+        ? '来源：交通运输部' : verificationNote(result.sources || [], Boolean(result.source_conflict)));
+    const matchTone = !isExact || !result || result.source_conflict || result.status === 'conflict'
+        ? 'issue' : hasCsresEvidence(result.sources || []) ? 'csres' : 'reference';
     const csresUrl = result?.sources?.find((source) => source.name === 'csres' && source.url)?.url;
     const soujianzhuKeyword = result?.name || standard.name || standard.code;
     const soujianzhuSearchUrl = `https://www.soujianzhu.cn/Search/SouGuifan.aspx?skey=${encodeURIComponent(soujianzhuKeyword)}`;
@@ -331,6 +361,19 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                 ? { background: '#f3f4f6', color: '#6b7280' }
                 : { background: '#fef2f2', color: '#b91c1c' };
 
+    // Replacement Info Logic
+    const [intake, setIntake] = React.useState<{ key: string; message: string; done: boolean }>({ key: '', message: '', done: false });
+    const intakeKey = JSON.stringify([standard.code, standard.name]);
+    const submitIntake = async () => {
+        setIntake({ key: intakeKey, message: '提交中…', done: true });
+        try {
+            const { status } = await api.requestStandardIntake(standard.code.trim(), (standard.name || '').trim());
+            setIntake({ key: intakeKey, message: status === 'already_listed' ? '库里已有该规范' :
+                status === 'already_requested' ? '已申请，无需重复提交' : '已申请收录', done: true });
+        } catch {
+            setIntake({ key: intakeKey, message: '暂未提交，请核对编号和名称后重试', done: false });
+        }
+    };
     // Replacement Info Logic: only show "replaced by" (never "replaces", which points to older standards).
     const [fetchedReplacement, setFetchedReplacement] = React.useState<{ key: string; text: string } | null>(null);
     const resultCodeKey = result ? `${result.id ?? ''}:${result.code}` : '';
@@ -366,7 +409,6 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
         }
     };
 
-    const nonNationalHint = resultStatus === 'not_found' && isLikelyNonNationalStandard(standard.code);
 
     return (
         <tr style={{ borderBottom: '1px solid #f0f0f0', height: '55px' }}>
@@ -414,54 +456,42 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
             {/* 匹配规范 */}
             <td style={{ padding: '0 10px', color: '#444', textAlign: 'center', verticalAlign: 'middle' }}>
                 {isLoading && <span style={{ color: '#999' }}>查询中...</span>}
-                {isError && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ color: 'red' }}>查询失败</span>
-                        <button onClick={onCheck} className="row-recheck-btn">重试</button>
+                {guidance && (
+                    <div className="lookup-guidance">
+                        <strong>{guidance.title}</strong>
+                        <span>{guidance.hint}</span>
+                        {guidance.retry && <button type="button" className="lookup-action" onClick={() => {
+                            setAlreadyRetried(true);
+                            onCheck();
+                        }}>重新查询</button>}
                     </div>
                 )}
-                {resultStatus === 'not_found' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ color: '#f59e0b', fontWeight: 'bold', fontSize: '13px' }}>
-                            {nonNationalHint ? '未收录（疑似地方/团体标准或图集）' : '未找到匹配规范'}
-                        </span>
-                        <button onClick={onCheck} className="row-recheck-btn">重试</button>
+                {unresolved?.match_type === 'ambiguous' && onSelectCandidate && <div className="candidate-list">
+                    {unresolved.candidates.map(candidate => <button type="button" className="candidate-chip"
+                        key={candidate.id ?? candidate.code} onClick={() => onSelectCandidate(candidate)}>
+                        {candidate.code}（{candidate.status_label || statusLabel(candidate.status)}）
+                    </button>)}
+                </div>}
+                {intakeEnabled && !result && !isLoading && (resultStatus === 'not_found' || unresolved?.match_type === 'not_found'
+                    || unresolved?.match_type === 'source_unavailable') && (
+                    <div>
+                        <button type="button" className="source-action" onClick={submitIntake}
+                            disabled={!standard.code?.trim() || !standard.name?.trim() || (intake.key === intakeKey && intake.done)}>
+                            申请收录
+                        </button>
+                        {intake.key === intakeKey && <span role="status" style={{display: 'block'}}>{intake.message}</span>}
                     </div>
                 )}
-                {unresolved && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px' }}>
-                        <span style={{ color: '#b45309', fontSize: '12px' }}>{unresolved.message}</span>
-                        {unresolved.match_type === 'ambiguous' && unresolved.candidates.length > 0 && onSelectCandidate ? (
-                            <div className="candidate-list">
-                                {unresolved.candidates.map((candidate) => (
-                                    <button
-                                        key={`${candidate.id ?? ''}:${candidate.code}`}
-                                        type="button"
-                                        className="candidate-chip"
-                                        onClick={() => onSelectCandidate(candidate)}
-                                    >
-                                        {candidate.code}（{candidate.status_label || statusLabel(candidate.status)}）
-                                    </button>
-                                ))}
-                            </div>
-                        ) : (
-                            <button onClick={onCheck} className="row-recheck-btn">重试</button>
-                        )}
-                    </div>
-                )}
-                {!resultStatus && (standard.code || standard.name) && (
-                    <button onClick={onCheck} className="row-recheck-btn">点击查询</button>
+                {!resultStatus && (standard.code?.trim() || standard.name?.trim()) && (
+                    <button type="button" className="lookup-action" onClick={onCheck}>点击查询</button>
                 )}
 
                 {result && (
                     <div>
                         <div>{result.name} {result.code}</div>
-                        <div style={{ fontSize: '11px', color: '#777', marginTop: '3px' }}>
-                            版本：{result.edition || result.revision_year || '原始版本'} · 来源：{result.canonical_source || '暂无法确认'}
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#999' }}>
-                            最近核验：{result.last_verified_at ? result.last_verified_at.slice(0, 10) : '暂无'}
-                            {result.source_conflict ? ' · 来源冲突' : ''}
+                        <div style={{ fontSize: '11px', color: '#777', marginTop: '3px' }}
+                            title={result.last_verified_at ? `最近核验：${result.last_verified_at.slice(0, 10)}` : undefined}>
+                            {result.edition || result.revision_year ? `${result.edition || result.revision_year} · ` : ''}{sourceNote}
                         </div>
                     </div>
                 )}
@@ -469,16 +499,9 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
 
             {/* 业务判定 */}
             <td style={{ padding: '0 10px', textAlign: 'center' }}>
-                <span style={{
-                    color: isIssue ? '#b45309' : '#047857',
-                    fontWeight: 'bold',
-                    backgroundColor: isIssue ? '#fffbeb' : '#ecfdf5',
-                    padding: '4px 8px',
-                    borderRadius: '12px',
-                    fontSize: '12px'
-                }}>
-                    {matchLabel}
-                </span>
+                {matchLabel === '-' ? matchLabel : (
+                    <span className={`match-badge match-badge--${matchTone}`}>{matchLabel}</span>
+                )}
             </td>
 
             {/* 匹配规范状态 */}
@@ -496,7 +519,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                             : (result.business_conclusion || result.status_label || statusLabel(result.status))}
                     </span>
                 )}
-                {(resultStatus === 'not_found' || unresolved) && (
+                {(guidance || unresolved) && (
                     <span style={{
                         background: '#f3f4f6',
                         color: '#6b7280',
@@ -525,13 +548,14 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                         <span style={{ color: '#b91c1c' }}>{replacementInfo || '-'}</span>
                     )
                 ) : (
-                    isConsistent
+                    /* 2. Otherwise, show consistency status */
+                    guidance ? '—' : isConsistent
                 )}
             </td>
 
             {/* 搜建筑链接 */}
             <td style={{ padding: '0 10px', textAlign: 'center' }}>
-                {soujianzhuKeyword && (
+                {!isExample && soujianzhuKeyword && (
                     <a
                         href={result?.soujianzhu_url || soujianzhuSearchUrl}
                         target="_blank"
@@ -555,7 +579,11 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                         </button>
                     ) : null}
 
-                    {(!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error') && (
+                    {result && !csresUrl && <button type="button"
+                        onClick={() => onViewDetail(result)} className="source-action source-action--csres">
+                        规范详情
+                    </button>}
+                    {!isExample && (!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error') && (
                         <button
                             onClick={() => {
                                 const keyword = standard.name || standard.code;

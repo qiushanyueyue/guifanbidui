@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import './StandardDetailModal.css';
+import { isExampleMiss } from '../utils/exampleMiss';
+import React, { useState, useEffect, useRef } from 'react';
+import './StandardDetailModal.css'; // Reuse modal styles or create new one
 
 import { api, isInactiveStatus, isMatchedResult, STATUS_NOT_TRANSFERABLE, type LookupState, type StandardInfo } from '../api';
 
@@ -16,7 +17,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
     const [wrapName, setWrapName] = useState(true);
     const [wrapCode, setWrapCode] = useState(true);
     const [previewText, setPreviewText] = useState('');
-    const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+    const [copyMessage, setCopyMessage] = useState('');
+    const previewRef = useRef<HTMLTextAreaElement>(null);
     const [isExporting, setIsExporting] = useState(false);
     const [exportError, setExportError] = useState<string | null>(null);
 
@@ -31,9 +33,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
 
     useEffect(() => {
         if (!isOpen) return;
-        setCopyState('idle');
         setExportError(null);
         generatePreview();
+        setCopyMessage('');
     // generatePreview is local and intentionally recreated with modal props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, showIndex, wrapName, wrapCode, standards, resultsMap]);
@@ -91,20 +93,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
     };
 
     const handleCopy = async () => {
+        if (!previewText) return;
         try {
             await navigator.clipboard.writeText(previewText);
-            setCopyState('copied');
-            setTimeout(() => setCopyState('idle'), 2000);
+            setCopyMessage('已复制到剪贴板');
         } catch {
-            setCopyState('error');
+            previewRef.current?.focus();
+            previewRef.current?.select();
+            setCopyMessage('未能自动复制，已选中文本，请手动复制。');
         }
     };
 
     const handleExcelExport = async () => {
+        const exportable = standards.filter(standard => !isExampleMiss(standard.code, standard.name));
+        if (!exportable.length) return;
         setIsExporting(true);
         setExportError(null);
         try {
-            const blob = await api.exportStandards(standards);
+            const blob = await api.exportStandards(exportable);
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
@@ -226,6 +232,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                         </h4>
                         <textarea
                             className="export-preview-text"
+                            ref={previewRef}
                             readOnly
                             value={previewText}
                         />
@@ -233,14 +240,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                 </div>
                 <div className="modal-footer export-modal-footer">
                     {exportError && <span className="export-feedback-error">{exportError}</span>}
-                    {copyState === 'error' && <span className="export-feedback-error">复制失败，请手动全选文本框内容复制</span>}
                     <button className="btn-secondary" onClick={onClose}>关闭</button>
                     <button className="btn-secondary" onClick={handleExcelExport} disabled={isExporting}>
                         {isExporting ? '正在导出…' : '导出 Excel'}
                     </button>
                     <button className="btn-primary" onClick={handleCopy} disabled={!previewText}>
-                        {copyState === 'copied' ? '已复制' : '复制文本'}
+                        复制文本
                     </button>
+                    {copyMessage && <span role="status">{copyMessage}</span>}
                 </div>
             </div>
         </div>

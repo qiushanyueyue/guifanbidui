@@ -25,6 +25,7 @@ from app.services.standard_normalizer import (  # noqa: E402
 )
 from app.sources.base import ParseError, SourceError  # noqa: E402
 from app.sources.csres import CsresSource, SEARCH_URL  # noqa: E402
+from app.sources.ndls import DETAIL_IDS, NdlsSource  # noqa: E402
 from app.sync.v2_pipeline import stage_record  # noqa: E402
 from app.timeutil import utc_now  # noqa: E402
 
@@ -48,6 +49,12 @@ def unknown_resume_start(codes: list[str], last_code: str | None) -> int:
     """Advance a sorted unresolved queue even when resolved rows disappear."""
     index = bisect_right(codes, last_code) if last_code else 0
     return index if index < len(codes) else 0
+
+
+def registered_supplement(codes: list[str], regular: list[str]) -> list[str]:
+    """Add a small, verified-source queue without moving the main rotation cursor."""
+    taken = set(regular)
+    return [code for code in codes if code in DETAIL_IDS and code not in taken][:6]
 
 
 def _best_exact(records, code: str, expected_name: str):
@@ -92,10 +99,13 @@ def main() -> int:
         default=[],
         help="verify one exact code (repeatable), including codes absent from Soujianzhu",
     )
+    parser.add_argument("--ndls-fallback", action="store_true", help="check reviewed NDLS records after an exact CSRES miss")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     delay = float(os.getenv("CRAWLER_DELAY_SECONDS", "1.2"))
     adapter = CsresSource(min_interval=max(0.8, delay), timeout=12)
+    fallback = NdlsSource(min_interval=max(0.8, delay), timeout=10) if args.ndls_fallback else None
+    fallback_hits = 0
     with SessionLocal() as db:
         candidates = (
             db.query(StagingStandardModel)
@@ -144,7 +154,9 @@ def main() -> int:
                 if args.unknown_only
                 else resume_start(candidate_count=len(codes), checkpoint_offset=checkpoint.page_number if checkpoint else None)
             )
-        selected = codes[start : start + max(1, args.limit)]
+        regular = codes[start : start + max(1, args.limit)]
+        supplemental = registered_supplement(codes, regular) if fallback and args.unknown_only and not explicit_mode else []
+        selected = regular + supplemental
         run = SyncRunModel(
             source="csres",
             mode=(
@@ -168,6 +180,14 @@ def main() -> int:
                 search_rows = adapter.search(code)
                 logging.info("CSRES search code=%s result=%s count=%s", code, "results" if search_rows else "empty", len(search_rows))
                 record = _best_exact(search_rows, code, expected_name or "")
+                if record is None and fallback is not None:
+                    try:
+                        record = fallback.verify_registered(code, expected_name or "")
+                    except SourceError as exc:
+                        logging.warning("NDLS fallback code=%s result=%s", code, exc.category)
+                    if record is not None:
+                        fallback_hits += 1
+                        logging.info("NDLS fallback code=%s result=verified", code)
                 if record is None:
                     failed, _ = stage_record(
                         db,
@@ -183,7 +203,7 @@ def main() -> int:
                     run.failed += 1
                 else:
                     search_status = record.source_status
-                    if record.source_url:
+                    if record.source_name == "csres" and record.source_url:
                         try:
                             detail = adapter.fetch_detail(record.source_url)
                             if detail is not None:
@@ -198,7 +218,7 @@ def main() -> int:
                             logging.warning("CSRES detail fallback code=%s error=%s", code, exc.category)
                     staged, inserted = stage_record(
                         db,
-                        source_name="csres",
+                        source_name=record.source_name,
                         source_url=record.source_url,
                         source_record_id=(record.source_url or "").rsplit("/", 1)[-1],
                         raw_code=record.normalized_code,
@@ -234,7 +254,7 @@ def main() -> int:
                 failed.parse_status = "failed"
                 failed.parse_error = f"{exc.category}: {exc.__class__.__name__}"
                 run.failed += 1
-            if not explicit_mode:
+            if not explicit_mode and offset < start + len(regular):
                 if checkpoint is None:
                     checkpoint = SyncCheckpointModel(source_name="csres", scope=checkpoint_scope)
                     db.add(checkpoint)
@@ -246,7 +266,7 @@ def main() -> int:
         run.finished_at = utc_now()
         run.status = "success" if run.failed == 0 else "partial"
         if checkpoint is not None and not explicit_mode:
-            checkpoint.status = "complete" if start + len(selected) >= len(codes) else "running"
+            checkpoint.status = "complete" if start + len(regular) >= len(codes) else "running"
         db.commit()
         print(
             {
@@ -255,7 +275,9 @@ def main() -> int:
                 "inserted": run.inserted,
                 "unchanged": run.unchanged,
                 "failed": run.failed,
-                "next_offset": start + len(selected),
+                "ndls_verified": fallback_hits,
+                "ndls_supplemental_candidates": len(supplemental),
+                "next_offset": start + len(regular),
                 "total_candidates": len(codes),
             }
         )

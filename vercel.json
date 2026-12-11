@@ -6,7 +6,8 @@
             "config": {
                 "includeFiles": [
                     "backend/standards_data.xlsx",
-                    "backend/requirements.txt"
+                    "backend/requirements.txt",
+                    "backend/app/services/standard_detail_metadata.json"
                 ]
             }
         },

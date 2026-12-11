@@ -115,3 +115,30 @@ test('table and export modal keep overflow inside their own containers', () => {
   assert.match(modalCss, /@media\s*\(max-width:\s*720px\)/);
   assert.match(modalCss, /\.export-modal-body\s*\{[\s\S]*?flex-direction:\s*column/);
 });
+
+test('clipboard success is shown only after a completed write and failure selects text', () => {
+  assert.match(exportModal, /await navigator\.clipboard\.writeText\(previewText\)/);
+  assert.match(exportModal, /catch\s*\{\s*previewRef\.current\?\.focus\(\);\s*previewRef\.current\?\.select\(\);/);
+  assert.doesNotMatch(exportModal, /alert\('已复制/);
+});
+
+test('the bottom explanation reuses both result badge colors and labels them independently of status', () => {
+  assert.match(comparisonTable, /aria-label="查新说明"[\s\S]*?match-badge--csres">工标网核验[\s\S]*?match-badge--reference">非工标网匹配/);
+  assert.match(comparisonTable, /match-badge--\$\{matchTone\}/);
+  assert.match(appCss, /\.match-badge--csres\s*\{\s*background: #ccebd8/);
+  assert.match(appCss, /\.match-badge--reference\s*\{\s*background: #e9f6ed/);
+  assert.match(appCss, /\.match-badge\s*\{[\s\S]*?border: none/);
+  assert.doesNotMatch(appCss, /\.match-badge--reference\s*\{[^}]*border/);
+  assert.match(comparisonTable, /<h3>匹配来源<\/h3>[\s\S]*?<h3>结果状态<\/h3>/);
+  assert.match(appCss, /\.results-note-groups\s*\{[\s\S]*?max-width: 700px/);
+
+});
+
+test('detail omits empty metadata groups and preserves the partial-repeal distinction', async () => {
+  const detail = await readFile(new URL('../src/components/StandardDetailModal.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(detail, /爬取|暂无替代说明|本规范适用于\.\.\./);
+  assert.match(detail, /fields\.length > 0/);
+  assert.match(detail, /timeline\.length > 0/);
+  assert.match(detail, /summary &&/);
+  assert.match(detail, /不代表整本规范废止/);
+});

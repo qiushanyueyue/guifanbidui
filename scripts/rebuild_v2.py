@@ -52,6 +52,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default=str(ROOT / "artifacts" / "data_quality_report.json"))
     parser.add_argument("--retry-quarantine", action="store_true")
+    parser.add_argument("--quiet", action="store_true", help="only log the publication outcome")
     args = parser.parse_args()
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -149,7 +150,7 @@ def main() -> int:
         else:
             db.rollback()
         output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(json.dumps({"publication": report["publication"]} if args.quiet else report, ensure_ascii=False, indent=None if args.quiet else 2))
         return 0 if report["publishable"] else 2
 
 

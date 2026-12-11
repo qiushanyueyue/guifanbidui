@@ -1,3 +1,5 @@
+import { isExampleMiss } from './utils/exampleMiss';
+import { CoverageFooter } from './components/CoverageFooter';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, type LookupState, type SearchResult, type StandardInfo, type Stats } from './api';
 import { InputSection } from './components/InputSection';
@@ -49,6 +51,11 @@ function App() {
         [key]: value,
       }));
     };
+
+    if (isExampleMiss(code, name)) {
+      updateResult('demo_not_found');
+      return;
+    }
 
     updateResult('loading');
     try {
@@ -229,6 +236,8 @@ function App() {
           </div>
         )}
       </main>
+
+      <CoverageFooter />
 
       <ExportModal
         isOpen={isExportOpen}
