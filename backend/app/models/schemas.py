@@ -31,6 +31,7 @@ class ExtractionResponse(BaseModel):
 
 class ExportRequest(BaseModel):
     standards: List[StandardInfo] = Field(max_length=5000)
+    replace_obsolete: bool = False
 
 
 class SearchRequest(BaseModel):

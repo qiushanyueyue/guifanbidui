@@ -104,7 +104,7 @@ test('empty results keep an actionable row and do not auto-check', () => {
 test('table and export modal keep overflow inside their own containers', () => {
   assert.match(appCss, /\.table-scroll\s*\{[\s\S]*?overflow-x:\s*auto/);
   assert.match(appCss, /\.table-scroll\s*\{[\s\S]*?max-width:\s*100%/);
-  assert.match(appCss, /table\s*\{[\s\S]*?min-width:\s*1480px/);
+  assert.match(appCss, /\.comparison-grid\s*\{[\s\S]*?min-width:\s*1160px/);
   assert.match(exportModal, /className="modal-overlay export-modal-overlay"/);
   assert.match(exportModal, /className="modal-content export-modal-content"/);
   assert.match(exportModal, /className="modal-body export-modal-body"/);

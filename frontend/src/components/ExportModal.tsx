@@ -2,7 +2,10 @@ import { isExampleMiss } from '../utils/exampleMiss';
 import React, { useState, useEffect, useRef } from 'react';
 import './StandardDetailModal.css'; // Reuse modal styles or create new one
 
-import { api, isInactiveStatus, isMatchedResult, STATUS_NOT_TRANSFERABLE, type LookupState, type StandardInfo } from '../api';
+import { api, isInactiveStatus, isMatchedResult, STATUS_NOT_TRANSFERABLE, type LookupState, type SearchResult, type StandardInfo } from '../api';
+
+import { checkStandardsConcurrently } from '../utils/checkStandards';
+import { explicitReplacement, recommendationParts, resultForCitation, withEdition } from '../utils/citationActions';
 
 interface ExportModalProps {
     isOpen: boolean;
@@ -16,7 +19,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
     const [showIndex, setShowIndex] = useState(true);
     const [wrapName, setWrapName] = useState(true);
     const [wrapCode, setWrapCode] = useState(true);
-    const [previewText, setPreviewText] = useState('');
+    const [replaceObsolete, setReplaceObsolete] = useState(false);
+    const [resolved, setResolved] = useState<{ results: typeof resultsMap; replacements: Record<string, SearchResult> }>();
+    const replacements = replaceObsolete && resolved?.results === resultsMap ? resolved.replacements : {};
+    const isResolving = replaceObsolete && resolved?.results !== resultsMap;
     const [copyMessage, setCopyMessage] = useState('');
     const previewRef = useRef<HTMLTextAreaElement>(null);
     const [isExporting, setIsExporting] = useState(false);
@@ -25,72 +31,42 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') onClose();
+            if (event.key === 'Escape') {
+                setReplaceObsolete(false); setResolved(undefined); setCopyMessage(''); setExportError(null); onClose();
+            }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, onClose]);
 
     useEffect(() => {
-        if (!isOpen) return;
-        setExportError(null);
-        generatePreview();
-        setCopyMessage('');
-    // generatePreview is local and intentionally recreated with modal props.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOpen, showIndex, wrapName, wrapCode, standards, resultsMap]);
-
-    const generatePreview = () => {
-        const validLines: string[] = [];
-        let validIndex = 1;
-
-        standards.forEach((std) => {
-            const result = resultsMap[getResultKey(std)];
-            const hasMatch = isMatchedResult(result);
-
-            const isInactive = hasMatch && isInactiveStatus(result.status);
-            const isUnverified = hasMatch && (
-                ['unknown', 'conflict'].includes(result.status)
-                || STATUS_NOT_TRANSFERABLE.includes(result.match_type ?? 'unknown')
-            );
-            const isUnmatched = !hasMatch || isInactive || isUnverified;
-
-            if (isUnmatched) {
-                return;
-            }
-
-            const finalName = result.name;
-            const finalCode = result.code;
-
-            let line = '';
-            if (showIndex) {
-                line += `${validIndex}. `;
-                validIndex++;
-            }
-
-            if (result.recommended_citation && wrapName && wrapCode) {
-                validLines.push(line + result.recommended_citation);
-                return;
-            }
-
-            if (wrapName) {
-                line += `《${finalName}》`;
-            } else {
-                line += finalName;
-            }
-
-            if (finalCode) {
-                line += ' ';
-                if (wrapCode) {
-                    line += `（${finalCode}）`;
-                } else {
-                    line += finalCode;
-                }
-            }
-            validLines.push(line);
+        if (!isOpen || !replaceObsolete) return;
+        const controller = new AbortController();
+        const codes = new Set<string>();
+        for (const result of Object.values(resultsMap)) {
+            const target = isMatchedResult(result) && explicitReplacement(result);
+            if (target) codes.add(target);
+        }
+        const found: Record<string, SearchResult> = {};
+        void checkStandardsConcurrently([...codes].map(code => ({ code, name: null, year: null })), async ({ code }) => {
+            try {
+                found[code] = await api.getStandardDetail(undefined, code, undefined, controller.signal);
+            } catch { /* An unconfirmed successor is excluded, never guessed. */ }
+        }, () => !controller.signal.aborted).then(() => {
+            if (!controller.signal.aborted) setResolved({ results: resultsMap, replacements: found });
         });
-        setPreviewText(validLines.join('\n'));
-    };
+        return () => controller.abort();
+    }, [isOpen, replaceObsolete, resultsMap]);
+
+    const previewLines: string[] = [];
+    for (const std of standards) {
+        const record = resultForCitation(resultsMap[getResultKey(std)], replacements);
+        if (!record) continue;
+        const { name, code, edition } = recommendationParts(record);
+        const fullCode = withEdition(code, edition);
+        previewLines.push(`${showIndex ? `${previewLines.length + 1}. ` : ''}${wrapName ? `《${name}》` : name}${fullCode ? ` ${wrapCode ? `（${fullCode}）` : fullCode}` : ''}`);
+    }
+    const previewText = previewLines.join('\n');
 
     const handleCopy = async () => {
         if (!previewText) return;
@@ -110,7 +86,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
         setIsExporting(true);
         setExportError(null);
         try {
-            const blob = await api.exportStandards(exportable);
+            const blob = await api.exportStandards(exportable, replaceObsolete);
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
@@ -125,14 +101,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
         }
     };
 
+    const close = () => {
+        setReplaceObsolete(false);
+        setResolved(undefined);
+        setCopyMessage('');
+        setExportError(null);
+        onClose();
+    };
     if (!isOpen) return null;
 
     return (
-        <div className="modal-overlay export-modal-overlay" onClick={onClose}>
+        <div className="modal-overlay export-modal-overlay" onClick={close}>
             <div className="modal-content export-modal-content" onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
                     <h3>导出规范引用</h3>
-                    <button className="close-btn" onClick={onClose}>&times;</button>
+                    <button className="close-btn" onClick={close}>&times;</button>
                 </div>
 
                 <div className="modal-body export-modal-body">
@@ -153,7 +136,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                                     <input type="checkbox" checked={wrapCode} onChange={e => setWrapCode(e.target.checked)} />
                                     <span>包裹规范编号 （）</span>
                                 </label>
+                                <label>
+                                    <input type="checkbox" checked={replaceObsolete} onChange={e => {
+                                        setReplaceObsolete(e.target.checked);
+                                        setResolved(undefined);
+                                        setCopyMessage('');
+                                    }} />
+                                    <span>已废止规范自动替换为替代标准（仅当存在明确替代关系）</span>
+                                </label>
                             </div>
+                            {replaceObsolete && <p className="import-message">仅采用库内可确认现行的单一替代标准。Excel 保留原审查记录，另附新版引用清单。</p>}
                         </div>
 
                         <div className="standard-list export-standard-list">
@@ -169,6 +161,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                                     {standards.map((std, i) => {
                                         const result = resultsMap[getResultKey(std)];
                                         const hasMatch = isMatchedResult(result);
+                                        const selectedReplacement = hasMatch && isInactiveStatus(result.status)
+                                            ? resultForCitation(result, replacements) : undefined;
 
                                         const isAbolished = hasMatch && isInactiveStatus(result.status);
                                         const isUnverified = hasMatch && (
@@ -198,7 +192,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                                                             <div className="export-abolished-value">
                                                                 [已废止] {result.code}
                                                                 <div className="export-subtle-text">
-                                                                    {result.replaced_by ? `建议采用 ${result.replaced_by}` : '不建议引用'}
+                                                                    {selectedReplacement ? `已采用 ${selectedReplacement.name} ${selectedReplacement.code}` : result.replaced_by ? `替代关系：${result.replaced_by}（未替换）` : '不建议引用'}
                                                                 </div>
                                                             </div>
                                                         ) : isUnverified ? (
@@ -228,7 +222,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                     <div className="export-modal-preview">
                         <h4 className="export-preview-heading">
                             预览文本
-                            <span>仅包含可确认的现行/修订规范</span>
+                            <span>{isResolving ? '正在核对替代标准…' : '仅包含可确认的现行/修订规范'}</span>
                         </h4>
                         <textarea
                             className="export-preview-text"
@@ -240,11 +234,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, stand
                 </div>
                 <div className="modal-footer export-modal-footer">
                     {exportError && <span className="export-feedback-error">{exportError}</span>}
-                    <button className="btn-secondary" onClick={onClose}>关闭</button>
+                    <button className="btn-secondary" onClick={close}>关闭</button>
                     <button className="btn-secondary" onClick={handleExcelExport} disabled={isExporting}>
                         {isExporting ? '正在导出…' : '导出 Excel'}
                     </button>
-                    <button className="btn-primary" onClick={handleCopy} disabled={!previewText}>
+                    <button className="btn-primary" onClick={handleCopy} disabled={!previewText || isResolving}>
                         复制文本
                     </button>
                     {copyMessage && <span role="status">{copyMessage}</span>}

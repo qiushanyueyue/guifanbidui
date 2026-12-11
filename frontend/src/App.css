@@ -370,7 +370,6 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  min-width: 1480px;
 }
 
 thead th {
@@ -829,6 +828,8 @@ tbody tr:hover {
 
 .feedback-modal-footer {
   gap: 10px;
+}
+
 .match-badge {
   display: inline-block;
   border: none;
@@ -862,3 +863,19 @@ tbody tr:hover {
     font-size: 12px;
     line-height: 1.65;
 }
+
+
+.comparison-grid {
+  table-layout: fixed;
+  min-width: 1160px;
+}
+.comparison-grid th { text-align: center; }
+.comparison-grid th,
+.comparison-grid td { overflow-wrap: anywhere; }
+.comparison-grid td { padding-top: 8px !important; padding-bottom: 8px !important; }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.decision-cell { text-align: center; }
+.decision-detail, .row-edition { display: block; margin-top: 4px; color: #606a79; }
+.match-metadata { margin-top: 3px; color: #475569; font-size: 11px; }
+.input-drop-active { outline: 2px solid #2563eb; outline-offset: -2px; }
+.import-message { margin: 6px 0 12px; color: #475569; font-size: 12px; }

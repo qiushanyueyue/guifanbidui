@@ -194,8 +194,8 @@ export const api = {
         return response.data;
     },
 
-    exportStandards: async (standards: StandardInfo[]): Promise<Blob> => {
-        const response = await http.post(`/export`, { standards }, { responseType: 'blob', timeout: EXPORT_TIMEOUT_MS });
+    exportStandards: async (standards: StandardInfo[], replaceObsolete = false): Promise<Blob> => {
+        const response = await http.post(`/export`, { standards, replace_obsolete: replaceObsolete }, { responseType: 'blob', timeout: EXPORT_TIMEOUT_MS });
         return response.data;
     },
 

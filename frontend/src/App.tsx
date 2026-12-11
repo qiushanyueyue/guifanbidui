@@ -6,6 +6,8 @@ import { InputSection } from './components/InputSection';
 import { ComparisonTable } from './components/ComparisonTable';
 import { ExportModal } from './components/ExportModal';
 import { checkStandardsConcurrently } from './utils/checkStandards';
+import { acceptedCitation, withEdition } from './utils/citationActions';
+import { extractLocalReferences } from './utils/localDocument';
 import './App.css';
 
 function App() {
@@ -19,6 +21,7 @@ function App() {
   const [stats, setStats] = useState<Stats>({ count: 0, last_updated: null, current: 0, upcoming: 0, abolished: 0, replaced: 0, partially_amended: 0, unknown: 0, conflict: 0 });
   const resultKeys = useRef(new WeakMap<StandardInfo, string>());
   const nextResultKey = useRef(0);
+  const rowRequests = useRef(new Map<string, symbol>());
   // Each extract/check-all/clear starts a new run; older responses are aborted and ignored.
   const lookupRun = useRef({ id: 0, controller: new AbortController() });
 
@@ -44,8 +47,10 @@ function App() {
     const key = resultKey || code || name || 'unknown';
     const run = lookupRun.current;
     const { signal } = run.controller;
+    const request = Symbol(key);
+    rowRequests.current.set(key, request);
     const updateResult = (value: LookupState) => {
-      if (lookupRun.current !== run) return;
+      if (lookupRun.current !== run || rowRequests.current.get(key) !== request) return;
       setResultsMap(prev => ({
         ...prev,
         [key]: value,
@@ -61,7 +66,7 @@ function App() {
     try {
       // verify already falls back to a name lookup server-side and attaches a match
       // decision; a second client-side fuzzy search would show a result without one.
-      const inputCode = edition ? `${code}（${edition}）` : code;
+      const inputCode = withEdition(code, edition);
       const verified = await api.verifyStandard(inputCode, name, signal);
       if (verified.result) {
         updateResult(verified.result);
@@ -89,12 +94,12 @@ function App() {
     api.getDatabaseStats().then(data => setStats(data)).catch(console.error);
   }, []);
 
-  const handleExtract = async (text: string) => {
+  const handleExtract = async (text: string, localOnly: boolean) => {
     const run = startLookupRun();
     setNotice(null);
     setIsLoading(true);
     try {
-      const extracted = await api.extractStandards(text);
+      const extracted = localOnly ? extractLocalReferences(text) : await api.extractStandards(text);
       if (lookupRun.current !== run) return;
       const nonEmptyStandards = extracted.filter((standard) => (
         Boolean(standard.code?.trim()) || Boolean(standard.name?.trim())
@@ -102,7 +107,7 @@ function App() {
       setResultsMap({}); // Clear previous results to avoid flickering or stale data
       setStandards(nonEmptyStandards);
       if (nonEmptyStandards.length === 0) {
-        setNotice({ type: 'warning', text: '未提取到规范信息，请检查输入格式，或在下方表格手动添加规范名称和编号。' });
+        setNotice({ type: 'warning', text: localOnly ? '本机未识别出标准编号；可补全编号或在下方手动添加。原文未发送。' : '未提取到规范信息，请检查输入格式，或在下方表格手动添加规范名称和编号。' });
         return;
       }
       await checkStandards(nonEmptyStandards);
@@ -117,6 +122,7 @@ function App() {
 
   const handleClear = () => {
     startLookupRun();
+    rowRequests.current.clear();
     setIsLoading(false);
     setNotice(null);
     setStandards([]);
@@ -134,6 +140,17 @@ function App() {
   };
 
   const handleUpdateStandard = (index: number, field: keyof StandardInfo, value: string) => {
+    const item = standards[index];
+    if (item && item[field] !== value) {
+      const key = getResultKey(item);
+      rowRequests.current.delete(key);
+      setResultsMap(previous => {
+        if (!previous[key]) return previous;
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      });
+    }
     setStandards((previous) => {
       const newStandards = [...previous];
       while (newStandards.length <= index) {
@@ -142,6 +159,9 @@ function App() {
       const oldItem = newStandards[index];
       const existingKey = resultKeys.current.get(oldItem);
       const updated = { ...oldItem, [field]: value };
+      if (field === 'code' && value !== oldItem.code) {
+        Object.assign(updated, { edition: null, revision_year: null, amendment: null, base_code: null, normalized_code: null });
+      }
       if (existingKey) {
         resultKeys.current.set(updated, existingKey);
       }
@@ -150,30 +170,24 @@ function App() {
     });
   };
 
-  const handleSelectCandidate = useCallback((index: number, candidate: SearchResult) => {
-    let targetKey: string | undefined;
-    setStandards((previous) => {
-      const next = [...previous];
-      const oldItem = next[index];
-      if (!oldItem) return previous;
-      const existingKey = getResultKey(oldItem);
-      const updated: StandardInfo = {
-        ...oldItem,
-        code: candidate.code,
-        name: oldItem.name || candidate.name || null,
-        edition: candidate.edition ?? oldItem.edition,
-        revision_year: candidate.revision_year ?? oldItem.revision_year,
-      };
-      resultKeys.current.set(updated, existingKey);
-      targetKey = existingKey;
-      next[index] = updated;
-      return next;
-    });
-    const currentItem = standards[index];
-    const nameToCheck = currentItem?.name || candidate.name || undefined;
-    const editionToCheck = candidate.edition || candidate.revision_year || null;
-    void checkStandard(candidate.code, nameToCheck, editionToCheck, targetKey);
-  }, [checkStandard, getResultKey, standards]);
+  const applyReference = (index: number, citation: StandardInfo) => {
+    const current = standards[index];
+    if (!current) return;
+    const key = getResultKey(current);
+    const updated = { ...current, ...citation, base_code: citation.code, normalized_code: citation.code };
+    resultKeys.current.set(updated, key);
+    setStandards(previous => previous.map(item => getResultKey(item) === key ? updated : item));
+    void checkStandard(updated.code, updated.name || undefined, updated.edition, key);
+  };
+  const handleSelectCandidate = (index: number, candidate: SearchResult) => {
+    applyReference(index, { code: candidate.code, name: candidate.name,
+      edition: candidate.edition ?? null, revision_year: candidate.revision_year ?? null,
+      amendment: candidate.amendment ?? null, year: /-(\d{4})$/.exec(candidate.code)?.[1] ?? null });
+  };
+  const handleAdoptCitation = (index: number, result: SearchResult) => {
+    const citation = acceptedCitation(result);
+    if (citation) applyReference(index, citation);
+  };
 
   const handleCheckAll = async () => {
     if (standards.length === 0) return;
@@ -215,6 +229,7 @@ function App() {
           resultsMap={resultsMap}
           onCheckSingle={checkStandard}
           onSelectCandidate={handleSelectCandidate}
+          onAdoptCitation={handleAdoptCitation}
           onOpenExport={() => setIsExportOpen(true)}
           getResultKey={getResultKey}
           onClear={handleClear}

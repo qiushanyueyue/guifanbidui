@@ -1,6 +1,6 @@
 # 项目记忆索引
 
-> `last_updated: 2026-12-06`
+> `last_updated: 2026-12-11`
 > 本文件是跨对话的紧凑入口，不替代实时核验。启动顺序见 [`AGENTS.md`](AGENTS.md)。
 
 ## 当前一句话
@@ -8,6 +8,8 @@
 这是一个以明确判断规范是否可用为第一核心价值的建筑工程规范查新工具；主查询采用新鲜缓存 → 官方源 → 工标网/搜建筑精确匹配（双源一致升级交叉核验）→ 历史数据库 → 用户反馈，异常才显示“暂无法确认”；生产入口为 [guifan.108923.xyz](https://guifan.108923.xyz)。
 
 ## 当前关键事实
+
+- 文件导入在本机读 TXT/DOCX，导入模式只提交识别的规范引用；粘贴提取仍走服务端。引用采纳与可选替代规则见 [CURRENT](docs/project-memory/CURRENT.md)。
 
 - 生产与数据快照：见 [`docs/project-memory/CURRENT.md`](docs/project-memory/CURRENT.md)，数据快照日期 `2026-11-11`。
 - CSRES 来源修复已通过 PR #3 合并，功能提交 `0b2f924` 在 Vercel Ready，正式域名和公开 API 回归通过；PR/分支/main 三组 CI 全绿。自然生产同步与实际关系重建仍待核验，后续文档提交不改变功能。

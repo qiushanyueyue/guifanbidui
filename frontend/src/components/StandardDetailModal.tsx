@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import './StandardDetailModal.css';
 import { api, isInactiveStatus, statusLabel, type SearchResult, type StandardDetail } from '../api';
-import { detailFields, detailValue } from '../utils/detailFields';
+import { detailFields, detailValue, mandatoryClauseLabel } from '../utils/detailFields';
 import { verificationNote } from '../utils/verificationNote';
 
 interface StandardDetailModalProps {
@@ -47,7 +47,8 @@ function StandardDetailPanel({ onClose, detail, identifiedName, identifiedCode }
     const csresUrl = sources.find(source => source.name === 'csres' && source.url)?.url;
     const targetUrl = detail.source === 'normative_document' ? null : csresUrl || detail.url || fullDetail?.url;
     const summary = detailValue(fullDetail?.summary);
-    const partialRepeal = (fullDetail?.mandatory_clause_status || detail.mandatory_clause_status) === 'partially_repealed';
+    const clauseStatus = detailValue(fullDetail?.mandatory_clause_status, detail.mandatory_clause_status);
+    const clause = mandatoryClauseLabel(clauseStatus);
     const replaces = detailValue(fullDetail?.replaces, detail.replaces);
     const replacesWith = detailValue(fullDetail?.replaced_by, detail.replaced_by);
     const timeline = [
@@ -96,8 +97,8 @@ function StandardDetailPanel({ onClose, detail, identifiedName, identifiedCode }
                                 <label>{label}</label><div>{value}</div>
                             </div>)}
                         </div>}
-                        {(partialRepeal || summary) && <div className="description-section">
-                            {partialRepeal && <><label>条文状态</label><p>部分强制性条文已废止，不代表整本规范废止。</p></>}
+                        {(clause || summary) && <div className="description-section">
+                            {clause && <><label>强制性条文</label><p>{clause}。{clauseStatus === 'partially_repealed' && '不代表整本规范废止。'}</p></>}
                             {summary && <><label>简介</label><p>{summary}</p></>}
                         </div>}
                         {isLoading && <p role="status" className="detail-loading">正在读取补充信息…</p>}
