@@ -1,4 +1,3 @@
-import { acceptedCitation } from '../utils/citationActions';
 import { detailValue, mandatoryClauseLabel } from '../utils/detailFields';
 import { lookupGuidance } from '../utils/lookupGuidance';
 import { hasCsresEvidence, verificationNote } from '../utils/verificationNote';
@@ -28,7 +27,6 @@ interface ComparisonTableProps {
     resultsMap: Record<string, LookupState>;
     onCheckSingle: (code: string, name?: string, edition?: string | null, resultKey?: string) => Promise<void>;
     onSelectCandidate?: (index: number, candidate: SearchResult) => void;
-    onAdoptCitation?: (index: number, result: SearchResult) => void;
     onOpenExport?: () => void;
     getResultKey: (standard: StandardInfo) => string;
     onClear?: () => void;
@@ -44,7 +42,6 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
     resultsMap,
     onCheckSingle,
     onSelectCandidate,
-    onAdoptCitation,
     onOpenExport,
     getResultKey,
     onClear,
@@ -144,9 +141,9 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
     );
 
     return (
-        <div className="comparison-table" style={{ marginTop: '20px' }}>
+        <div className="comparison-table">
             <div className="results-header">
-                <div>
+                <div className="results-title-block">
                     <h2>2. 查新结果</h2>
                     <div className="dataset-status" aria-live="polite">
                         {stats ? (
@@ -166,15 +163,19 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             </div>
 
             <div className="results-toolbar">
-                {standards.length > 0 ? ([
-                    ['all', '全部'], ['issues', '仅问题'], ['obsolete', '已废止'], ['update', '需更新'], ['not_found', '未找到'],
-                ] as const).map(([value, label]) => (
-                    <button
-                        className={`filter-button${filter === value ? ' is-active' : ''}`}
-                        key={value}
-                        onClick={() => setFilter(value)}
-                    >{label}</button>
-                )) : (
+                {standards.length > 0 ? (
+                    <div className="filter-group" role="group" aria-label="结果筛选">
+                        {([
+                            ['all', '全部'], ['issues', '仅问题'], ['obsolete', '已废止'], ['update', '需更新'], ['not_found', '未找到'],
+                        ] as const).map(([value, label]) => (
+                            <button
+                                className={`filter-button${filter === value ? ' is-active' : ''}`}
+                                key={value}
+                                onClick={() => setFilter(value)}
+                            >{label}</button>
+                        ))}
+                    </div>
+                ) : (
                     <span className="empty-toolbar-hint">还没有待查规范，先在下方填写名称和编号</span>
                 )}
                 <span className="results-summary" aria-live="polite">
@@ -187,25 +188,25 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             <div className="table-scroll" tabIndex={0} aria-label="规范查新结果表格，可横向滚动">
             <table className="comparison-grid">
                 <colgroup>
-                    <col style={{ width: '3.5%' }} />
-                    <col style={{ width: '15.5%' }} />
-                    <col style={{ width: '14%' }} />
-                    <col style={{ width: '20%' }} />
+                    <col style={{ width: '4%' }} />
                     <col style={{ width: '15%' }} />
-                    <col style={{ width: '10%' }} />
+                    <col style={{ width: '13%' }} />
+                    <col style={{ width: '20%' }} />
+                    <col style={{ width: '14%' }} />
+                    <col style={{ width: '9.5%' }} />
                     <col style={{ width: '8.5%' }} />
-                    <col style={{ width: '13.5%' }} />
+                    <col style={{ width: '16%' }} />
                 </colgroup>
                 <thead>
                     <tr>
-                        <th scope="col">序号</th>
+                        <th scope="col" className="col-center">序号</th>
                         <th scope="col">规范名称(识别)</th>
                         <th scope="col">规范编号(识别)</th>
                         <th scope="col">匹配规范</th>
                         <th scope="col">业务判定</th>
-                        <th scope="col">规范状态</th>
-                        <th scope="col">搜建筑</th>
-                        <th scope="col">操作</th>
+                        <th scope="col" className="col-center">规范状态</th>
+                        <th scope="col" className="col-center">搜建筑</th>
+                        <th scope="col" className="col-center">操作</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -260,7 +261,6 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                                 resultStatus={resultsMap[getResultKey(std)]}
                                 onCheck={() => onCheckSingle(std.code, std.name || undefined, std.edition || std.revision_year, getResultKey(std))}
                                 onSelectCandidate={onSelectCandidate ? (candidate) => onSelectCandidate(index, candidate) : undefined}
-                                onAdoptCitation={onAdoptCitation ? (result) => onAdoptCitation(index, result) : undefined}
                                 onViewDetail={(result) => handleViewDetail(result, std)}
                                 onRemove={() => onRemove && onRemove(index)}
                                 onUpdate={(field, value) => onUpdate && onUpdate(index, field, value)}
@@ -319,14 +319,13 @@ interface StandardRowControlledProps {
     resultStatus: LookupState | undefined;
     onCheck: () => void;
     onSelectCandidate?: (candidate: SearchResult) => void;
-    onAdoptCitation?: (result: SearchResult) => void;
     onViewDetail: (result: SearchResult) => void;
     onRemove: () => void;
     onUpdate: (field: keyof StandardInfo, value: string) => void;
     onFeedback: () => void;
 }
 
-const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEnabled, index, standard, resultStatus, onCheck, onSelectCandidate, onAdoptCitation, onViewDetail, onRemove, onUpdate, onFeedback }) => {
+const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEnabled, index, standard, resultStatus, onCheck, onSelectCandidate, onViewDetail, onRemove, onUpdate, onFeedback }) => {
     const result = isMatchedResult(resultStatus) ? resultStatus : null;
     const unresolved = isUnresolvedLookup(resultStatus) ? resultStatus : null;
     const isLoading = resultStatus === 'loading';
@@ -431,53 +430,46 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
     };
 
 
+    const hasNameMismatch = isConsistent.includes('名称');
+    const hasCodeMismatch = isConsistent.includes('编号') || revisionMismatch;
+    const showPrimaryActions = Boolean(
+        (result && csresUrl) ||
+        (result && !csresUrl) ||
+        (!isExample && (!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error'))
+    );
+
     return (
-        <tr style={{ borderBottom: '1px solid #f0f0f0', height: '55px' }}>
-            <td style={{ padding: '0 10px', color: '#666' }}>{index}</td>
+        <tr className="standard-row">
+            <td className="col-center row-index">{index}</td>
 
             {/* 规范名称(识别) - Editable */}
-            <td style={{ padding: '0 10px' }}>
+            <td>
                 <input
                     type="text"
                     value={standard.name || ''}
                     onChange={(e) => onUpdate('name', e.target.value)}
                     onKeyDown={handleInputKeyDown}
                     title="修改后按 Enter 可快速重查"
-                    style={{
-                        border: isConsistent.includes('名称') ? '1px solid #f59e0b' : '1px solid #ddd',
-                        background: isConsistent.includes('名称') ? '#fffbeb' : '#fff',
-                        borderRadius: '4px',
-                        padding: '6px',
-                        width: '100%',
-                        boxSizing: 'border-box'
-                    }}
+                    className={`table-cell-input${hasNameMismatch ? ' table-cell-input--warning' : ''}`}
                 />
             </td>
 
             {/* 规范编号(识别) - Editable */}
-            <td style={{ padding: '0 10px' }}>
+            <td>
                 <input
                     type="text"
                     value={standard.code}
                     onChange={(e) => onUpdate('code', e.target.value)}
                     onKeyDown={handleInputKeyDown}
                     title="修改后按 Enter 可快速重查"
-                    style={{
-                        border: (isConsistent.includes('编号') || revisionMismatch) ? '1px solid #f59e0b' : '1px solid #ddd',
-                        background: (isConsistent.includes('编号') || revisionMismatch) ? '#fffbeb' : '#fff',
-                        borderRadius: '4px',
-                        padding: '6px',
-                        width: '100%',
-                        color: '#666',
-                        boxSizing: 'border-box'
-                    }}
+                    className={`table-cell-input table-cell-input--code${hasCodeMismatch ? ' table-cell-input--warning' : ''}`}
                 />
                 {(standard.edition || standard.revision_year) && <small className="row-edition">{standard.edition || standard.revision_year}</small>}
             </td>
 
             {/* 匹配规范 */}
-            <td style={{ padding: '0 10px', color: '#444', textAlign: 'center', verticalAlign: 'middle' }}>
-                {isLoading && <span style={{ color: '#999' }}>查询中...</span>}
+            <td className="match-cell">
+                {isLoading && <span className="row-loading">查询中...</span>}
                 {guidance && (
                     <div className="lookup-guidance">
                         <strong>{guidance.title}</strong>
@@ -496,12 +488,12 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                 </div>}
                 {intakeEnabled && !result && !isLoading && (resultStatus === 'not_found' || unresolved?.match_type === 'not_found'
                     || unresolved?.match_type === 'source_unavailable') && (
-                    <div>
-                        <button type="button" className="source-action" onClick={submitIntake}
+                    <div className="intake-action-wrap">
+                        <button type="button" className="source-action source-action--search" onClick={submitIntake}
                             disabled={!standard.code?.trim() || !standard.name?.trim() || (intake.key === intakeKey && intake.done)}>
                             申请收录
                         </button>
-                        {intake.key === intakeKey && <span role="status" style={{display: 'block'}}>{intake.message}</span>}
+                        {intake.key === intakeKey && <span role="status" className="intake-status">{intake.message}</span>}
                     </div>
                 )}
                 {!resultStatus && (standard.code?.trim() || standard.name?.trim()) && (
@@ -509,11 +501,11 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                 )}
 
                 {result && (
-                    <div>
-                        <div>{result.name} {result.code}</div>
+                    <div className="match-info">
+                        <div className="match-title">{result.name} {result.code}</div>
                         {amendment && <div className="match-metadata">局部修订：{amendment}</div>}
                         {clause && <div className="match-metadata">强制性条文：{clause}</div>}
-                        <div style={{ fontSize: '11px', color: '#777', marginTop: '3px' }}
+                        <div className="match-source-note"
                             title={result.last_verified_at ? `最近核验：${result.last_verified_at.slice(0, 10)}` : undefined}>
                             {result.edition || result.revision_year ? `${result.edition || result.revision_year} · ` : ''}{sourceNote}
                         </div>
@@ -529,21 +521,14 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                         replacementInfo && !['暂无替代信息', '查询失败'].includes(replacementInfo) ?
                             `替代规范：${replacementInfo}` : replacementInfo}</small>
                 ) : !guidance && isConsistent !== matchLabel && <small className="decision-detail">{isConsistent}</small>}
-                {result && onAdoptCitation && acceptedCitation(result) && (
-                    <button type="button" className="row-recheck-btn" title={result.recommended_citation || undefined}
-                        onClick={() => onAdoptCitation(result)}>采纳推荐</button>
-                )}
             </td>
 
             {/* 匹配规范状态 */}
-            <td style={{ padding: '0 10px', textAlign: 'center' }}>
+            <td className="col-center">
                 {result && (
-                    <span style={{
+                    <span className="status-pill" style={{
                         background: statusTone.background,
                         color: statusTone.color,
-                        padding: '2px 8px',
-                        borderRadius: '2px',
-                        fontSize: '12px'
                     }}>
                         {displayStatus !== result.status
                             ? statusLabel(displayStatus)
@@ -551,20 +536,14 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
                     </span>
                 )}
                 {(guidance || unresolved) && (
-                    <span style={{
-                        background: '#f3f4f6',
-                        color: '#6b7280',
-                        padding: '2px 8px',
-                        borderRadius: '2px',
-                        fontSize: '12px'
-                    }}>
+                    <span className="status-pill status-pill--muted">
                         暂无法确认
                     </span>
                 )}
             </td>
 
             {/* 搜建筑链接 */}
-            <td style={{ padding: '0 10px', textAlign: 'center' }}>
+            <td className="col-center">
                 {!isExample && soujianzhuKeyword && (
                     <a
                         href={result?.soujianzhu_url || soujianzhuSearchUrl}
@@ -578,73 +557,65 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
             </td>
 
             {/* 详细信息 & 操作 */}
-            <td style={{ padding: '0 10px', textAlign: 'center' }}>
+            <td className="col-center">
                 <div className="row-actions">
-                    {result && csresUrl ? (
-                        <button
-                            onClick={() => onViewDetail({ ...result, url: csresUrl })}
-                            className="source-action source-action--csres"
-                        >
-                            工标网查看
-                        </button>
-                    ) : null}
+                    {showPrimaryActions && (
+                        <div className="row-actions-primary">
+                            {result && csresUrl ? (
+                                <button
+                                    onClick={() => onViewDetail({ ...result, url: csresUrl })}
+                                    className="source-action source-action--csres"
+                                >
+                                    工标网查看
+                                </button>
+                            ) : null}
 
-                    {result && !csresUrl && <button type="button"
-                        onClick={() => onViewDetail(result)} className="source-action source-action--csres">
-                        规范详情
-                    </button>}
-                    {!isExample && (!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error') && (
-                        <button
-                            onClick={() => {
-                                const keyword = standard.name || standard.code;
-                                openCsresSearch(keyword);
-                            }}
-                            className="source-action source-action--csres-search"
-                        >
-                            工标网搜索
-                        </button>
+                            {result && !csresUrl && <button type="button"
+                                onClick={() => onViewDetail(result)} className="source-action source-action--csres">
+                                规范详情
+                            </button>}
+                            {!isExample && (!result || !csresUrl || resultStatus === 'not_found' || resultStatus === 'error') && (
+                                <button
+                                    onClick={() => {
+                                        const keyword = standard.name || standard.code;
+                                        openCsresSearch(keyword);
+                                    }}
+                                    className="source-action source-action--csres-search"
+                                >
+                                    工标网搜索
+                                </button>
+                            )}
+                        </div>
                     )}
 
-                    {result && (
+                    <div className="row-actions-meta">
+                        {result && (
+                            <button
+                                type="button"
+                                onClick={onCheck}
+                                title="重新核验该行"
+                                className="row-recheck-btn"
+                            >
+                                重查
+                            </button>
+                        )}
                         <button
-                            onClick={onCheck}
-                            title="重新核验该行"
-                            className="row-recheck-btn"
+                            type="button"
+                            onClick={onFeedback}
+                            title="反馈错误"
+                            className="row-meta-btn"
                         >
-                            重查
+                            反馈
                         </button>
-                    )}
-
-                    <button
-                        onClick={onRemove}
-                        title="删除"
-                        style={{
-                            color: '#ef4444',
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            fontSize: '18px',
-                            fontWeight: 'bold',
-                            padding: '4px'
-                        }}
-                    >
-                        ×
-                    </button>
-                    <button
-                        onClick={onFeedback}
-                        title="反馈错误"
-                        style={{
-                            color: '#666',
-                            background: 'none',
-                            border: 'none',
-                            fontSize: '12px',
-                            cursor: 'pointer',
-                            marginLeft: '2px',
-                            textDecoration: 'underline'
-                        }}
-                    >
-                        反馈
-                    </button>
+                        <button
+                            type="button"
+                            onClick={onRemove}
+                            title="删除该行"
+                            className="row-meta-btn row-meta-btn--danger"
+                        >
+                            删除
+                        </button>
+                    </div>
                 </div>
             </td>
         </tr>
