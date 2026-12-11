@@ -7,13 +7,14 @@ import { ComparisonTable } from './components/ComparisonTable';
 import { ExportModal } from './components/ExportModal';
 import { checkStandardsConcurrently } from './utils/checkStandards';
 import { withEdition } from './utils/citationActions';
+import { filterStandardCandidatesLocally } from './utils/localFilter';
 import './App.css';
 
 function App() {
   const [standards, setStandards] = useState<StandardInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [notice, setNotice] = useState<{ type: 'warning' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ type: 'info' | 'warning' | 'error'; text: string } | null>(null);
 
   // Results Map for comparison
   const [resultsMap, setResultsMap] = useState<Record<string, LookupState>>({});
@@ -96,9 +97,22 @@ function App() {
   const handleExtract = async (text: string) => {
     const run = startLookupRun();
     setNotice(null);
+    const local = filterStandardCandidatesLocally(text);
+    if (local.candidateCount === 0) {
+      setResultsMap({});
+      setStandards([]);
+      setNotice({ type: 'warning', text: '浏览器本地未识别到疑似规范内容（原文未发送）。请确认文本中包含规范名称或编号，或在下方表格手动添加。' });
+      return;
+    }
+    if (local.wasTrimmed) {
+      setNotice({
+        type: 'info',
+        text: `已在浏览器本地过滤无关正文，仅发送 ${local.candidateCount} 条疑似规范片段给模型解析（${local.originalLength} 字 → ${local.filteredLength} 字）。`,
+      });
+    }
     setIsLoading(true);
     try {
-      const extracted = await api.extractStandards(text);
+      const extracted = await api.extractStandards(local.filteredText);
       if (lookupRun.current !== run) return;
       const nonEmptyStandards = extracted.filter((standard) => (
         Boolean(standard.code?.trim()) || Boolean(standard.name?.trim())

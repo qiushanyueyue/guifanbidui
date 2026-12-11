@@ -43,8 +43,9 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 id="standards-input"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="直接粘贴设计说明中的规范列表，或任意包含规范名称、编号的文本..."
+                placeholder="直接粘贴整段设计说明或规范列表，无需手动删减项目正文..."
             />
+            <p className="import-message">可直接粘贴大片设计说明：浏览器会先在本地过滤无关正文，仅把疑似规范片段发送给模型解析与查新。</p>
 
             <div className="button-group">
                 <button
