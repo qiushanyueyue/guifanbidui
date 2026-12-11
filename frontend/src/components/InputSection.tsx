@@ -46,6 +46,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 placeholder="直接粘贴整段设计说明或规范列表，无需手动删减项目正文..."
             />
             <p className="import-message">可直接粘贴大片设计说明：浏览器会先在本地过滤无关正文，仅把疑似规范片段发送给模型解析与查新。</p>
+            <p className="privacy-note">数据隐私：无关项目正文留在本地不上传；网站不保存您的输入内容，涉密项目仍建议仅粘贴规范清单。</p>
 
             <div className="button-group">
                 <button
