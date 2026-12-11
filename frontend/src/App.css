@@ -64,16 +64,10 @@ body {
 }
 
 .app-mark {
-  display: inline-flex;
+  display: block;
   width: 30px;
   height: 30px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--primary-color);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
+  flex: none;
 }
 
 .app-header p {
@@ -892,26 +886,26 @@ table {
   line-height: 1.55;
 }
 
-.results-note-head {
+.results-note-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   flex-wrap: wrap;
-  padding-bottom: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
   margin-bottom: 10px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--border-color);
 }
 
-.results-note-head > strong {
+.results-note-header strong {
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
-.results-note-disclaimer {
+.results-note-header p {
+  margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
 }
 
 .results-note-columns {
@@ -932,9 +926,8 @@ table {
 
 .results-note-groups {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 26px;
-  max-width: 700px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.85fr);
+  gap: 12px 24px;
 }
 
 .results-note-groups h3 {
@@ -946,28 +939,29 @@ table {
 
 .results-note-list {
   display: grid;
-  gap: 5px;
+  gap: 6px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.results-note-list--statuses {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .results-note-list li {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
+  grid-template-columns: 7.5em minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
 }
 
-.results-note-list .match-badge {
-  justify-self: start;
+.results-note-list--statuses li {
+  grid-template-columns: 6.5em minmax(0, 1fr);
 }
 
-.results-note p {
-  margin: 10px 0 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-color);
-  color: var(--text-muted);
+.results-note-list .match-badge {
+  justify-self: start;
 }
 
 .legend-current { background: #eaf8ef; color: #256342; }
@@ -1200,6 +1194,16 @@ table {
 }
 
 /* Responsive */
+@media (max-width: 1024px) {
+  .results-note-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .results-note-list--statuses {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 768px) {
   .app-container {
     padding: 12px;
@@ -1250,6 +1254,11 @@ table {
 
   .results-note-groups {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .results-note-groups section + section {
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
   }
 
   .results-summary {

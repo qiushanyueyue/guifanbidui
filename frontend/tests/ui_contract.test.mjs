@@ -14,6 +14,15 @@ test('primary flow is named as one-click extraction and verification', () => {
   assert.match(inputSection, /重新查新/);
 });
 
+test('the browser tab and site header share the same vector icon', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const icon = html.match(/rel="icon" type="image\/svg\+xml" href="([^"]+)"/)?.[1];
+  assert.equal(icon, '/standard-check.svg');
+  assert.ok(app.includes(`src="${icon}" alt=""`));
+  const graphic = await readFile(new URL(`../public${icon}`, import.meta.url), 'utf8');
+  assert.match(graphic, /viewBox="0 0 24 24"/);
+});
+
 test('results expose the dataset update time and responsive table affordances', () => {
   assert.match(comparisonTable, /数据更新时间/);
   assert.match(comparisonTable, /Asia\/Shanghai/);
@@ -130,8 +139,10 @@ test('the bottom explanation reuses both result badge colors and labels them ind
   assert.match(appCss, /\.match-badge\s*\{[\s\S]*?border: none/);
   assert.doesNotMatch(appCss, /\.match-badge--reference\s*\{[^}]*border/);
   assert.match(comparisonTable, /<h3>匹配来源<\/h3>[\s\S]*?<h3>结果状态<\/h3>/);
-  assert.match(appCss, /\.results-note-groups\s*\{[\s\S]*?max-width: 700px/);
-
+  assert.doesNotMatch(appCss, /\.results-note-groups\s*\{[^}]*max-width/);
+  assert.match(appCss, /\.results-note-list--statuses\s*\{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(appCss, /@media \(max-width: 768px\)\s*\{[\s\S]*?\.results-note-groups\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(comparisonTable, /className="results-note-header"[\s\S]*?正式出图或审查，以发布机构原文为准。/);
 });
 
 test('detail omits empty metadata groups and preserves the partial-repeal distinction', async () => {

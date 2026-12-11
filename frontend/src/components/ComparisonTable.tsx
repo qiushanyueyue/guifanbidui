@@ -203,7 +203,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                         <th scope="col">规范编号(识别)</th>
                         <th scope="col">匹配规范</th>
                         <th scope="col" title="比对你的引用写法是否正确、是否需要修改">业务判定</th>
-                        <th scope="col" className="col-center" title="匹配到的规范本身的官方实施状态">规范状态</th>
+                        <th scope="col" className="col-center" title="匹配到的规范本身的实施状态">规范状态</th>
                         <th scope="col" className="col-center">操作</th>
                     </tr>
                 </thead>
@@ -270,29 +270,29 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
             </div>
 
             <aside className="results-note" aria-label="查新说明">
-                <div className="results-note-head">
+                <div className="results-note-header">
                     <strong>查新说明</strong>
-                    <span className="results-note-disclaimer">正式出图或审查，以发布机构原文为准。</span>
+                    <p>正式出图或审查，以发布机构原文为准。</p>
                 </div>
                 <div className="results-note-columns">
-                    <span><b>业务判定</b>（看你的引用写得对不对）：检查名称、编号、标准属性或修订版是否需要修改；「完全一致」的深浅绿区分核验来源。</span>
-                    <span><b>规范状态</b>（看规范本身是否有效）：表示匹配到的规范当前官方实施状态（例如规范本身「现行」，但引用漏写修订版或写错 GB/JGJ，左侧会提示修改、右侧仍显示「现行」）。</span>
+                    <span><b>业务判定</b>：核对名称、编号和版次等引用写法。</span>
+                    <span><b>规范状态</b>：显示规范本身的状态。例如漏写修订版时，引用「需更新」，规范仍可能「现行」。</span>
                 </div>
                 <div className="results-note-groups">
                     <section aria-label="匹配来源">
                         <h3>匹配来源</h3>
                         <ul className="results-note-list">
-                            <li><b className="match-badge match-badge--csres">工标网核验</b><span>业务判定显示深绿，编号与名称一致且有工标网核验记录。</span></li>
-                            <li><b className="match-badge match-badge--reference">非工标网匹配</b><span>业务判定显示浅绿，仅人工确认收录，仅供参考。</span></li>
+                            <li><b className="match-badge match-badge--csres">工标网核验</b><span>编号、名称一致，有工标网核验记录。</span></li>
+                            <li><b className="match-badge match-badge--reference">非工标网匹配</b><span>未采用工标网证据；仅人工确认的结果仅供参考。</span></li>
                         </ul>
                     </section>
-                    <section aria-label="查新结果">
+                    <section aria-label="结果状态">
                         <h3>结果状态</h3>
-                        <ul className="results-note-list">
-                            <li><b className="match-badge legend-current">现行</b><span>规范本身有效，可按当前版本继续使用。</span></li>
-                            <li><b className="match-badge legend-update">需更新</b><span>业务判定提示修改（如修订版需更新、属性/编号/名称错误），需修正引用写法。</span></li>
-                            <li><b className="match-badge legend-obsolete">已废止</b><span>该版本已失效，优先改用下方提示的替代规范。</span></li>
-                            <li><b className="match-badge legend-unknown">暂无法确认</b><span>未找到、缺少证据、来源不可用或属行政文件，需另行核验。</span></li>
+                        <ul className="results-note-list results-note-list--statuses">
+                            <li><b className="match-badge legend-current">现行</b><span>可按当前版本继续核对。</span></li>
+                            <li><b className="match-badge legend-update">需更新</b><span>请核对引用的编号、名称或修订版。</span></li>
+                            <li><b className="match-badge legend-obsolete">已废止</b><span>如有明确替代规范，优先查看。</span></li>
+                            <li><b className="match-badge legend-unknown">暂无法确认</b><span>缺少证据、来源不可用或有冲突；行政文件另行核验。</span></li>
                         </ul>
                     </section>
                 </div>

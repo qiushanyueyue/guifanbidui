@@ -24,8 +24,8 @@ export interface LocalFilterResult {
 }
 
 /**
- * Filters pasted design descriptions locally in the browser so only candidate
- * standard citations are sent to the backend/LLM for extraction.
+ * Narrows pasted text to candidate fragments for rule-based server extraction.
+ * A fragment can still contain context around the citation.
  */
 export function filterStandardCandidatesLocally(rawText: string): LocalFilterResult {
     const normalized = rawText.replace(/\r\n?/g, '\n').trim();

@@ -43,7 +43,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 id="standards-input"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="直接粘贴整段设计说明或规范列表，无需手动删减项目正文..."
+                placeholder="粘贴可公开的规范名称和编号，支持多行"
             />
 
             <div className="button-group">
@@ -63,7 +63,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 </button>
             </div>
             <p className="input-hint">
-                浏览器本地过滤无关正文，纯规则查新不调用大模型、不保存输入；建议只粘贴可公开的规范清单。
+                浏览器先筛选疑似规范片段，服务端按规则查新，不调用大模型；建议只粘贴可公开的规范清单。
             </p>
         </div>
     );

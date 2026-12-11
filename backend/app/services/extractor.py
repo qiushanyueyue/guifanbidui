@@ -51,6 +51,9 @@ _DRAWING_LABEL_RE = re.compile(
 
 def _is_drawing_label(code) -> bool:
     # A drawing dimension, strength grade or element tag is not a standard.
+    # Do not let OCR normalization turn ordinary letters into the only digits.
+    if not re.search(r"\d", code.raw):
+        return True
     if not re.search(r"\d", code.serial):
         return True
     if code.year is None and _DRAWING_LABEL_RE.fullmatch(code.raw):
