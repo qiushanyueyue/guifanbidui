@@ -69,7 +69,7 @@ export interface SearchResult {
     document_kind?: string | null;
 }
 
-export type MatchType = 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
+export type MatchType = 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'name_only' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
     | 'code_incomplete' | 'version_unconfirmed' | 'ambiguous' | 'source_unavailable';
 
 export interface VerifyResponse {

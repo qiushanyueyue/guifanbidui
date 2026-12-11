@@ -38,12 +38,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, i
 
         try {
             if (!SERVICE_ID || !TEMPLATE_ID || !PUBLIC_KEY) {
-                console.warn('EmailJS env vars missing. Simulating send.');
-                await new Promise(r => setTimeout(r, 1000));
-                // Show success even in sim mode to not confuse user during local dev without keys
-            } else {
-                await emailjs.send(SERVICE_ID, TEMPLATE_ID, templateParams, PUBLIC_KEY);
+                setSendingStatus('error');
+                return;
             }
+            await emailjs.send(SERVICE_ID, TEMPLATE_ID, templateParams, PUBLIC_KEY);
             setSendingStatus('success');
             setTimeout(() => {
                 onClose();

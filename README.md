@@ -89,7 +89,7 @@ Vercel Cron 调用受 `CRON_SECRET` 保护的 `/api/cron/health` 或 `/api/cron/
 ## 测试
 
 ```bash
-PYTHONPATH=backend pytest -q
+PYTHONPATH=.:backend pytest -q
 cd frontend && npm run build && npm run lint
 ```
 

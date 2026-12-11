@@ -300,6 +300,8 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
         ambiguous: '多个候选',
         source_unavailable: '来源暂不可用',
     };
+    // name_only: user only typed a name, no code — treat as an issue (needs code confirmation)
+    matchLabels['name_only'] = '仅名称匹配';
     const matchType = result?.match_type || unresolved?.match_type || 'unknown';
     const isExact = matchType === 'exact';
     const matchLabel = (result || unresolved) ? (matchLabels[matchType] || '暂无法确认') : '-';
@@ -322,33 +324,33 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ index, st
                 ? { background: '#f3f4f6', color: '#6b7280' }
                 : { background: '#fef2f2', color: '#b91c1c' };
 
-    // Replacement Info Logic
-    const [replacementInfo, setReplacementInfo] = React.useState<string | null>(null);
-    const [isFetchingReplacement, setIsFetchingReplacement] = React.useState(false);
+    // Replacement Info Logic: only show "replaced by" (never "replaces", which points to older standards).
+    const [fetchedReplacement, setFetchedReplacement] = React.useState<{ key: string; text: string } | null>(null);
+    const resultCodeKey = result ? `${result.id ?? ''}:${result.code}` : '';
+    const inlineReplacement = result?.replaced_by?.trim() || '';
+    const replacementInfo = inlineReplacement || (fetchedReplacement?.key === resultCodeKey ? fetchedReplacement.text : null);
+    const isFetchingReplacement = Boolean(result && isInactiveStatus(result.status) && !inlineReplacement && fetchedReplacement?.key !== resultCodeKey);
 
     React.useEffect(() => {
-        if (result && isInactiveStatus(result.status) && !replacementInfo && !isFetchingReplacement) {
-            setIsFetchingReplacement(true);
-            api.getStandardDetail(result.url || undefined, result.code)
-                .then(detail => {
-                    // Prioritize structured "replaced by" info
-                    if (detail.replaced_by_code) {
-                        const namePart = detail.replaced_by_name ? ` ${detail.replaced_by_name}` : "";
-                        setReplacementInfo(`${detail.replaced_by_code}${namePart}`);
-                    } else {
-                        // Fallback to raw strings
-                        setReplacementInfo(detail.replaces || detail.replaced_by || "暂无替代信息");
-                    }
-                })
-                .catch(err => {
-                    console.error("Failed to fetch replacement info", err);
-                    setReplacementInfo("查询失败");
-                })
-                .finally(() => {
-                    setIsFetchingReplacement(false);
-                });
-        }
-    }, [result, replacementInfo, isFetchingReplacement]);
+        if (!result || !isInactiveStatus(result.status) || inlineReplacement) return;
+        let cancelled = false;
+        api.getStandardDetail(result.url || undefined, result.code)
+            .then(detail => {
+                if (cancelled) return;
+                if (detail.replaced_by_code) {
+                    const namePart = detail.replaced_by_name ? ` ${detail.replaced_by_name}` : '';
+                    setFetchedReplacement({ key: resultCodeKey, text: `${detail.replaced_by_code}${namePart}` });
+                } else {
+                    setFetchedReplacement({ key: resultCodeKey, text: detail.replaced_by || '暂无替代信息' });
+                }
+            })
+            .catch(err => {
+                if (cancelled) return;
+                console.error('Failed to fetch replacement info', err);
+                setFetchedReplacement({ key: resultCodeKey, text: '查询失败' });
+            });
+        return () => { cancelled = true; };
+    }, [result, resultCodeKey, inlineReplacement]);
 
     return (
         <tr style={{ borderBottom: '1px solid #f0f0f0', height: '55px' }}>

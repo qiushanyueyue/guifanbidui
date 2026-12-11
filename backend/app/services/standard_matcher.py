@@ -94,6 +94,9 @@ def assess_standard_match(
             return MatchDecision("revision_missing", 0.95, citation, f"规范现行，但引用需采用{revision}")
     if not wanted_code and not wanted_name:
         return MatchDecision("unknown", 0.0, citation, "缺少可判定的编号或名称")
+    # Only name matched, no code provided — cannot confirm version or edition.
+    if not wanted_code:
+        return MatchDecision("name_only", 0.7, citation, "仅凭名称匹配，未提供编号，无法确认版次")
     if status == "unknown":
         return MatchDecision("exact", 1.0, citation, "引用与来源记录完全一致；规范状态暂无法确认")
     return MatchDecision("exact", 1.0, citation, f"引用一致；{business_conclusion(standard)}")

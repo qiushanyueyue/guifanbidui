@@ -129,7 +129,13 @@ function App() {
       while (newStandards.length <= index) {
         newStandards.push({ code: '', name: '', year: '' });
       }
-      newStandards[index] = { ...newStandards[index], [field]: value };
+      const oldItem = newStandards[index];
+      const existingKey = resultKeys.current.get(oldItem);
+      const updated = { ...oldItem, [field]: value };
+      if (existingKey) {
+        resultKeys.current.set(updated, existingKey);
+      }
+      newStandards[index] = updated;
       return newStandards;
     });
   };

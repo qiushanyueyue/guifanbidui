@@ -222,6 +222,27 @@ def _detail(db: Session, standard: StandardModel) -> StandardDetail:
     return StandardDetail(**payload)
 
 
+def _detail_v2(db: Session, standard: StandardV2Model) -> StandardDetail:
+    result = _result_v2(db, standard)
+    replaces_codes = (
+        db.query(StandardV2Model.base_code)
+        .join(StandardV2RelationModel, StandardV2RelationModel.source_standard_id == StandardV2Model.id)
+        .filter(StandardV2RelationModel.target_standard_id == standard.id)
+        .filter(StandardV2RelationModel.relation_type == "replaced_by")
+        .order_by(StandardV2RelationModel.id)
+        .all()
+    )
+    payload = result.model_dump()
+    payload.update(
+        replaces="; ".join(code for (code,) in replaces_codes) or None,
+        department=standard.issuing_authority or "-",
+        release_date=standard.publish_date or "-",
+        implement_date=standard.implement_date or "-",
+        obsolete_date=standard.abolish_date or "-",
+    )
+    return StandardDetail(**payload)
+
+
 def _latest_sync(db: Session) -> SyncRunModel | None:
     return (
         db.query(SyncRunModel)
@@ -317,7 +338,7 @@ def get_standard_by_code(code: str, db: Session = Depends(get_db)):
     standard = _repo(db).get_by_code(db, code)
     if standard is None:
         raise HTTPException(status_code=404, detail="standard not found")
-    return StandardDetail(**_to_result(db, standard).model_dump()) if _use_v2(db) else _detail(db, standard)
+    return _detail_v2(db, standard) if isinstance(standard, StandardV2Model) else _detail(db, standard)
 
 
 @router.get("/standards/{standard_id}", response_model=StandardDetail)
@@ -325,7 +346,7 @@ def get_standard_by_id(standard_id: int, db: Session = Depends(get_db)):
     standard = _repo(db).get_by_id(db, standard_id)
     if standard is None:
         raise HTTPException(status_code=404, detail="standard not found")
-    return StandardDetail(**_to_result(db, standard).model_dump()) if _use_v2(db) else _detail(db, standard)
+    return _detail_v2(db, standard) if isinstance(standard, StandardV2Model) else _detail(db, standard)
 
 
 @router.get("/standards/{standard_id}/sources", response_model=list[SourceInfo])
@@ -371,7 +392,7 @@ def get_standard_detail_endpoint(request: DetailRequest, db: Session = Depends(g
         # Keep the legacy modal contract without claiming a missing result is
         # current or performing a live third-party request.
         return StandardDetail(code=request.code or "", name="", status=StandardStatus.UNKNOWN)
-    return StandardDetail(**_to_result(db, standard).model_dump()) if _use_v2(db) else _detail(db, standard)
+    return _detail_v2(db, standard) if isinstance(standard, StandardV2Model) else _detail(db, standard)
 
 
 @router.get("/stats", response_model=StatsResponse)
@@ -642,20 +663,44 @@ def export_standards(request: ExportRequest, db: Session = Depends(get_db)):
     for column, header in enumerate(headers):
         sheet.write(0, column, header)
     repo = _repo(db)
+    match_labels = {
+        "exact": "完全一致",
+        "revision_missing": "修订版需更新",
+        "code_type_mismatch": "标准属性错误",
+        "code_mismatch": "规范编号错误",
+        "name_mismatch": "规范名称错误",
+        "name_only": "仅名称匹配",
+        "obsolete": "已废止",
+        "replaced": "被替代",
+        "unknown": "暂无法确认",
+        "source_conflict": "来源冲突",
+        "code_incomplete": "编号缺少年份",
+        "version_unconfirmed": "版本待确认",
+        "not_found": "未找到",
+    }
     for row_number, item in enumerate(request.standards, start=1):
         standard = repo.get_by_code(db, item.code) if item.code else None
         if standard is None and item.name:
             matches = repo.search(db, item.name, limit=1)
             standard = matches[0] if matches else None
         if standard is None:
-            values = [item.name or "", item.code, "", "", "", "暂无法确认", "not_found", "", "", "", "", "", ""]
+            values = [item.name or "", item.code, "", "", "", "暂无法确认", "未找到", "", "", "", "", "", ""]
         else:
             result = _to_result(db, standard)
-            decision = assess_standard_match(input_code=item.code, input_name=item.name, standard=standard)
+            edition = item.edition or item.revision_year
+            input_code = f"{item.code}（{edition}）" if edition and edition not in (item.code or "") else item.code
+            decision = assess_standard_match(
+                input_code=input_code, input_name=item.name, standard=standard, replaced_by=result.replaced_by,
+            )
+            display_status = (
+                "暂无法确认"
+                if decision.match_type in _STATUS_NOT_TRANSFERABLE
+                else (result.status_label or status_label(result.status))
+            )
             source_urls = {source.name: source.url for source in result.sources}
             values = [
                 item.name or "", item.code, result.name, result.code, result.edition or result.revision_year or "",
-                result.status_label or status_label(result.status), decision.match_type, decision.recommended_citation,
+                display_status, match_labels.get(decision.match_type, decision.match_type), decision.recommended_citation,
                 result.implement_date or "", result.replaced_by or "", result.soujianzhu_url or "",
                 source_urls.get("csres") or "", result.last_verified_at.isoformat() if result.last_verified_at else "",
             ]

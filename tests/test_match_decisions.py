@@ -139,3 +139,16 @@ def test_name_only_lookup_does_not_borrow_another_standards_status():
         standard=_standard(status="replaced"),
     )
     assert result.match_type == "name_mismatch"
+
+
+def test_name_only_match_is_not_reported_as_exact():
+    """Providing only a name without a code must not yield an exact match."""
+    result = _matcher()(
+        input_code=None,
+        input_name="建筑设计防火规范",
+        standard=_standard(status="current"),
+    )
+    assert result.match_type == "name_only", (
+        f"Expected name_only but got {result.match_type!r}: {result.message}"
+    )
+    assert result.match_type != "exact"

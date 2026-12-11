@@ -24,23 +24,27 @@ export const StandardDetailModal: React.FC<StandardDetailModalProps> = ({
 
 
     useEffect(() => {
-        if (isOpen && detail) {
-            api.getStandardDetail(detail.url || undefined, detail.code)
-                .then(data => {
-                    setFullDetail(data);
-                    setLoadedKey(detailKey);
-                })
-                .catch(err => {
-                    console.error("Failed to fetch detail", err);
-                    setLoadedKey(detailKey);
-                })
-            const keyword = detail.name || detail.code || '';
-            if (keyword && !detail.url) {
-                api.getCsresRedirectUrl(keyword)
-                    .then(url => setRedirectUrl(url))
-                    .catch(err => console.error("Failed to get redirect url", err));
-            }
+        if (!isOpen || !detail) return;
+        let cancelled = false;
+        api.getStandardDetail(detail.url || undefined, detail.code)
+            .then(data => {
+                if (cancelled) return;
+                setFullDetail(data);
+                setLoadedKey(detailKey);
+            })
+            .catch(err => {
+                if (cancelled) return;
+                console.error('Failed to fetch detail', err);
+                setFullDetail(null);
+                setLoadedKey(detailKey);
+            });
+        const keyword = detail.name || detail.code || '';
+        if (keyword && !detail.url) {
+            api.getCsresRedirectUrl(keyword)
+                .then(url => { if (!cancelled) setRedirectUrl(url); })
+                .catch(err => console.error('Failed to get redirect url', err));
         }
+        return () => { cancelled = true; };
     }, [isOpen, detail, detailKey, detail?.url, detail?.name, detail?.code]);
 
     if (!isOpen || !detail) return null;
@@ -53,8 +57,9 @@ export const StandardDetailModal: React.FC<StandardDetailModalProps> = ({
         return '';
     };
 
-    const targetUrl = fullDetail?.url || detail.url || redirectUrl;
     const isLoading = loadedKey !== detailKey;
+    const activeDetail = isLoading ? null : fullDetail;
+    const targetUrl = activeDetail?.url || detail.url || redirectUrl;
 
     return (
         <div className="modal-overlay" onClick={onClose}>
@@ -80,12 +85,12 @@ export const StandardDetailModal: React.FC<StandardDetailModalProps> = ({
                             <label>版本沿革</label>
                             {/* History Timeline */}
                             <div className="timeline" style={{ overflowY: 'auto' }}>
-                                {fullDetail?.replaces && (
+                                {activeDetail?.replaces && (
                                     <div className="timeline-item">
                                         <div className="timeline-dot"></div>
                                         <div className="timeline-content">
                                             <div className="timeline-tag">替代:</div>
-                                            <div className="timeline-text">{fullDetail.replaces}</div>
+                                            <div className="timeline-text">{activeDetail.replaces}</div>
                                             <div className="abolished-tag">已作废/废止</div>
                                         </div>
                                     </div>
@@ -102,12 +107,12 @@ export const StandardDetailModal: React.FC<StandardDetailModalProps> = ({
                                         )}
                                     </div>
                                 </div>
-                                {fullDetail?.replaced_by && (
+                                {activeDetail?.replaced_by && (
                                     <div className="timeline-item">
                                         <div className="timeline-dot"></div>
                                         <div className="timeline-content">
                                             <div className="timeline-tag">被替代为:</div>
-                                            <div className="timeline-text">{fullDetail.replaced_by}</div>
+                                            <div className="timeline-text">{activeDetail.replaced_by}</div>
                                             <div className="current-tag">后续规范（需确认替代关系）</div>
                                         </div>
                                     </div>
@@ -128,11 +133,11 @@ export const StandardDetailModal: React.FC<StandardDetailModalProps> = ({
                             </div>
                             <div className="header-badges">
                                 <span className="header-match high">{detail.message || '数据库记录'}</span>
-                                <span className="header-match" style={{ marginLeft: '10px' }}>发布日期 {fullDetail?.release_date || '-'}</span>
-                                {fullDetail && isInactiveStatus(fullDetail.status) && (
-                                    <span className="header-match" style={{ marginLeft: '10px' }}>废止日期 {fullDetail.obsolete_date || '-'}</span>
+                                <span className="header-match" style={{ marginLeft: '10px' }}>发布日期 {activeDetail?.release_date || '-'}</span>
+                                {activeDetail && isInactiveStatus(activeDetail.status) && (
+                                    <span className="header-match" style={{ marginLeft: '10px' }}>废止日期 {activeDetail.obsolete_date || '-'}</span>
                                 )}
-                                <span className="header-match" style={{ marginLeft: '10px' }}>实施日期 {fullDetail?.implement_date || '-'}</span>
+                                <span className="header-match" style={{ marginLeft: '10px' }}>实施日期 {activeDetail?.implement_date || '-'}</span>
                             </div>
                         </div>
 
@@ -146,59 +151,54 @@ export const StandardDetailModal: React.FC<StandardDetailModalProps> = ({
                                 <div className="info-grid">
                                     <div className="info-item full-width">
                                         <label>英文名称</label>
-                                        <div>{fullDetail?.englishName || '-'}</div>
+                                        <div>{activeDetail?.englishName || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>发布部门</label>
-                                        <div>{fullDetail?.department || '-'}</div>
+                                        <div>{activeDetail?.department || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>归口单位</label>
-                                        <div>{fullDetail?.technical_committee || '-'}</div>
+                                        <div>{activeDetail?.technical_committee || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>发布日期</label>
-                                        <div>{fullDetail?.release_date || '-'}</div>
+                                        <div>{activeDetail?.release_date || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>实施日期</label>
-                                        <div>{fullDetail?.implement_date || '-'}</div>
+                                        <div>{activeDetail?.implement_date || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>出版社</label>
-                                        <div>{fullDetail?.publisher || '-'}</div>
+                                        <div>{activeDetail?.publisher || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>页数</label>
-                                        <div>{fullDetail?.pages || '-'}</div>
+                                        <div>{activeDetail?.pages || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>ICS分类</label>
-                                        <div>{fullDetail?.ics || '-'}</div>
+                                        <div>{activeDetail?.ics || '-'}</div>
                                     </div>
                                     <div className="info-item">
                                         <label>中标分类</label>
-                                        <div>{fullDetail?.ccs || '-'}</div>
+                                        <div>{activeDetail?.ccs || '-'}</div>
                                     </div>
                                     <div className="info-item full-width">
                                         <label>替代情况</label>
-                                        <div>{fullDetail?.replaces || '-'}</div>
+                                        <div>{activeDetail?.replaces || '-'}</div>
                                     </div>
                                     <div className="info-item full-width">
                                         <label>被替代为</label>
-                                        <div>{fullDetail?.replaced_by || '-'}</div>
+                                        <div>{activeDetail?.replaced_by || '-'}</div>
                                     </div>
                                 </div>
 
                                 <div className="description-section">
                                     <label>说明</label>
-                                    <div style={{ background: '#f9fafb', padding: '15px', borderRadius: '8px', marginBottom: '20px', minHeight: '60px' }}>
-                                        {fullDetail?.replaces ? `替代${fullDetail.replaces}废止` : '暂无替代说明'}
-                                    </div>
-
-                                    <label>简介</label>
-                                    <div style={{ background: '#f9fafb', padding: '15px', borderRadius: '8px', minHeight: '80px' }}>
-                                        本规范适用于... (此处为工标网暂未爬取的简介内容)
+                                    <div style={{ background: '#f9fafb', padding: '15px', borderRadius: '8px', minHeight: '60px' }}>
+                                        {activeDetail?.replaces ? `替代${activeDetail.replaces}废止` : '暂无替代说明'}
                                     </div>
                                 </div>
                             </>
