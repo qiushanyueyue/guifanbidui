@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { api, type LookupState, type StandardInfo, type Stats } from './api';
+import { api, type LookupState, type SearchResult, type StandardInfo, type Stats } from './api';
 import { InputSection } from './components/InputSection';
 import { ComparisonTable } from './components/ComparisonTable';
 import { ExportModal } from './components/ExportModal';
@@ -10,6 +10,7 @@ function App() {
   const [standards, setStandards] = useState<StandardInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [notice, setNotice] = useState<{ type: 'warning' | 'error'; text: string } | null>(null);
 
   // Results Map for comparison
   const [resultsMap, setResultsMap] = useState<Record<string, LookupState>>({});
@@ -83,6 +84,7 @@ function App() {
 
   const handleExtract = async (text: string) => {
     const run = startLookupRun();
+    setNotice(null);
     setIsLoading(true);
     try {
       const extracted = await api.extractStandards(text);
@@ -93,14 +95,14 @@ function App() {
       setResultsMap({}); // Clear previous results to avoid flickering or stale data
       setStandards(nonEmptyStandards);
       if (nonEmptyStandards.length === 0) {
-        alert('未提取到规范信息，请检查输入格式');
+        setNotice({ type: 'warning', text: '未提取到规范信息，请检查输入格式，或在下方表格手动添加规范名称和编号。' });
         return;
       }
       await checkStandards(nonEmptyStandards);
     } catch (error: unknown) {
       console.error('Error extracting standards:', error);
       const errorMsg = error instanceof Error ? error.message : '未知错误';
-      alert(`提取失败: ${errorMsg}\n\n请检查网络连接后重试；如持续失败，可能是查新服务暂时不可用。`);
+      setNotice({ type: 'error', text: `提取失败: ${errorMsg}。请检查网络连接后重试；如持续失败，可能是查新服务暂时不可用。` });
     } finally {
       if (lookupRun.current === run) setIsLoading(false);
     }
@@ -109,6 +111,7 @@ function App() {
   const handleClear = () => {
     startLookupRun();
     setIsLoading(false);
+    setNotice(null);
     setStandards([]);
     setResultsMap({});
   };
@@ -140,9 +143,35 @@ function App() {
     });
   };
 
+  const handleSelectCandidate = useCallback((index: number, candidate: SearchResult) => {
+    let targetKey: string | undefined;
+    setStandards((previous) => {
+      const next = [...previous];
+      const oldItem = next[index];
+      if (!oldItem) return previous;
+      const existingKey = getResultKey(oldItem);
+      const updated: StandardInfo = {
+        ...oldItem,
+        code: candidate.code,
+        name: oldItem.name || candidate.name || null,
+        edition: candidate.edition ?? oldItem.edition,
+        revision_year: candidate.revision_year ?? oldItem.revision_year,
+      };
+      resultKeys.current.set(updated, existingKey);
+      targetKey = existingKey;
+      next[index] = updated;
+      return next;
+    });
+    const currentItem = standards[index];
+    const nameToCheck = currentItem?.name || candidate.name || undefined;
+    const editionToCheck = candidate.edition || candidate.revision_year || null;
+    void checkStandard(candidate.code, nameToCheck, editionToCheck, targetKey);
+  }, [checkStandard, getResultKey, standards]);
+
   const handleCheckAll = async () => {
     if (standards.length === 0) return;
     const run = startLookupRun();
+    setNotice(null);
     setIsLoading(true);
     setResultsMap({});
     try {
@@ -166,10 +195,20 @@ function App() {
           isLoading={isLoading}
           hasStandards={standards.length > 0}
         />
+
+        {notice && (
+          <div className={`app-notice app-notice--${notice.type}`} role="alert">
+            <span>{notice.text}</span>
+            <button type="button" className="app-notice-close" onClick={() => setNotice(null)} aria-label="关闭提示">&times;</button>
+          </div>
+        )}
+
         <ComparisonTable
           standards={standards}
           resultsMap={resultsMap}
           onCheckSingle={checkStandard}
+          onSelectCandidate={handleSelectCandidate}
+          onOpenExport={() => setIsExportOpen(true)}
           getResultKey={getResultKey}
           onClear={handleClear}
           onAdd={handleAddStandard}
@@ -190,14 +229,6 @@ function App() {
           </div>
         )}
       </main>
-
-      {/* Replaced footer with inline one above */}
-      {/* <footer className="app-footer">
-        <p>说明：1. 匹配状态：现行（绿色）、废止（红色）。 2. 输入结果与最新规范不一致时标记黄色背景。</p>
-        <p style={{ textAlign: 'center', color: '#888', fontSize: '12px', padding: '0', margin: '5px 0 0 0' }}>
-          3. 结果仅供参考，必要时请以官方发布为准。
-        </p>
-      </footer> */}
 
       <ExportModal
         isOpen={isExportOpen}
