@@ -214,7 +214,7 @@ function App() {
   return (
     <div className="app-container">
       <header className="app-header">
-        <span className="app-mark" aria-hidden="true">规</span>
+        <img className="app-mark" src="/standard-check.svg" alt="" width={30} height={30} />
         <h1>规范名称校验工具</h1>
       </header>
 
