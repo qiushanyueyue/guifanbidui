@@ -14,6 +14,15 @@ test('primary flow is named as one-click extraction and verification', () => {
   assert.match(inputSection, /重新查新/);
 });
 
+test('the browser tab and site header share the same vector icon', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const icon = html.match(/rel="icon" type="image\/svg\+xml" href="([^"]+)"/)?.[1];
+  assert.equal(icon, '/standard-check.svg');
+  assert.ok(app.includes(`src="${icon}" alt=""`));
+  const graphic = await readFile(new URL(`../public${icon}`, import.meta.url), 'utf8');
+  assert.match(graphic, /viewBox="0 0 24 24"/);
+});
+
 test('results expose the dataset update time and responsive table affordances', () => {
   assert.match(comparisonTable, /数据更新时间/);
   assert.match(comparisonTable, /Asia\/Shanghai/);

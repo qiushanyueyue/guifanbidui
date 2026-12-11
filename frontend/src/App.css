@@ -64,16 +64,10 @@ body {
 }
 
 .app-mark {
-  display: inline-flex;
+  display: block;
   width: 30px;
   height: 30px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--primary-color);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
+  flex: none;
 }
 
 .app-header p {
