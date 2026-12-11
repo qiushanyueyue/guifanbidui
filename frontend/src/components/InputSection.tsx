@@ -43,10 +43,10 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 id="standards-input"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="直接粘贴整段设计说明或规范列表，无需手动删减项目正文..."
+                placeholder="粘贴可公开的规范名称和编号，支持多行"
             />
-            <p className="import-message">可直接粘贴大片设计说明：浏览器会先在本地过滤无关正文，仅把疑似规范片段发送到服务端解析与查新。</p>
-            <p className="privacy-note">数据隐私：纯规则解析与规范库比对（不调用任何大模型）；无关项目正文留在本地不上传，网站也不保存您的输入内容，涉密项目仍建议仅粘贴规范清单。</p>
+            <p className="import-message">浏览器先筛选疑似规范片段，再发送到服务端解析与查新，不调用大模型。</p>
+            <p className="privacy-note">自动筛选可能保留规范前后的文字。请只粘贴可公开的规范清单，不要粘贴内部设计说明或涉密内容。</p>
 
             <div className="button-group">
                 <button
