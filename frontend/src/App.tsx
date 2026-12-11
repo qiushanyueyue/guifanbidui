@@ -7,14 +7,14 @@ import { ComparisonTable } from './components/ComparisonTable';
 import { ExportModal } from './components/ExportModal';
 import { checkStandardsConcurrently } from './utils/checkStandards';
 import { withEdition } from './utils/citationActions';
-import { extractLocalReferences } from './utils/localDocument';
+import { filterStandardCandidatesLocally } from './utils/localFilter';
 import './App.css';
 
 function App() {
   const [standards, setStandards] = useState<StandardInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [notice, setNotice] = useState<{ type: 'warning' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ type: 'info' | 'warning' | 'error'; text: string } | null>(null);
 
   // Results Map for comparison
   const [resultsMap, setResultsMap] = useState<Record<string, LookupState>>({});
@@ -94,12 +94,25 @@ function App() {
     api.getDatabaseStats().then(data => setStats(data)).catch(console.error);
   }, []);
 
-  const handleExtract = async (text: string, localOnly: boolean) => {
+  const handleExtract = async (text: string) => {
     const run = startLookupRun();
     setNotice(null);
+    const local = filterStandardCandidatesLocally(text);
+    if (local.candidateCount === 0) {
+      setResultsMap({});
+      setStandards([]);
+      setNotice({ type: 'warning', text: '浏览器本地未识别到疑似规范内容（原文未发送）。请确认文本中包含规范名称或编号，或在下方表格手动添加。' });
+      return;
+    }
+    if (local.wasTrimmed) {
+      setNotice({
+        type: 'info',
+        text: `已在浏览器本地过滤无关正文，仅发送 ${local.candidateCount} 条疑似规范片段用于解析查新（${local.originalLength} 字 → ${local.filteredLength} 字）。`,
+      });
+    }
     setIsLoading(true);
     try {
-      const extracted = localOnly ? extractLocalReferences(text) : await api.extractStandards(text);
+      const extracted = await api.extractStandards(local.filteredText);
       if (lookupRun.current !== run) return;
       const nonEmptyStandards = extracted.filter((standard) => (
         Boolean(standard.code?.trim()) || Boolean(standard.name?.trim())
@@ -107,7 +120,7 @@ function App() {
       setResultsMap({}); // Clear previous results to avoid flickering or stale data
       setStandards(nonEmptyStandards);
       if (nonEmptyStandards.length === 0) {
-        setNotice({ type: 'warning', text: localOnly ? '本机未识别出标准编号；可补全编号或在下方手动添加。原文未发送。' : '未提取到规范信息，请检查输入格式，或在下方表格手动添加规范名称和编号。' });
+        setNotice({ type: 'warning', text: '未提取到规范信息，请检查输入格式，或在下方表格手动添加规范名称和编号。' });
         return;
       }
       await checkStandards(nonEmptyStandards);
@@ -201,7 +214,7 @@ function App() {
   return (
     <div className="app-container">
       <header className="app-header">
-        <span className="app-mark" aria-hidden="true">规</span>
+        <img className="app-mark" src="/standard-check.svg" alt="" width={30} height={30} />
         <h1>规范名称校验工具</h1>
       </header>
 

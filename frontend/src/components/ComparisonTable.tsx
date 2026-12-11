@@ -290,7 +290,7 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
                             <li><b className="match-badge legend-current">现行</b><span>可按当前版本继续核对。</span></li>
                             <li><b className="match-badge legend-update">需更新</b><span>请核对编号或修订版。</span></li>
                             <li><b className="match-badge legend-obsolete">已废止</b><span>优先查看替代规范。</span></li>
-                            <li><b className="match-badge legend-unknown">暂无法确认</b><span>缺少证据、来源不可用或信息冲突。</span></li>
+                            <li><b className="match-badge legend-unknown">暂无法确认</b><span>缺少证据、来源不可用、信息冲突，或属行政文件需另行核验。</span></li>
                         </ul>
                     </section>
                 </div>
@@ -337,7 +337,7 @@ const StandardRowControlled: React.FC<StandardRowControlledProps> = ({ intakeEna
 
     const matchLabels: Record<string, string> = {
         exact: '完全一致',
-        document_match: '行政文件',
+        document_match: '需另行核验',
         revision_missing: '修订版需更新',
         code_type_mismatch: '标准属性错误',
         code_mismatch: '规范编号错误',
