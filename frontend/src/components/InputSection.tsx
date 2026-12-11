@@ -45,8 +45,8 @@ export const InputSection: React.FC<InputSectionProps> = ({ onExtract, onCheckAl
                 onChange={(e) => setText(e.target.value)}
                 placeholder="粘贴可公开的规范名称和编号，支持多行"
             />
-            <p className="import-message">浏览器先筛选疑似规范片段，再发送到服务端解析与查新，不调用大模型。</p>
-            <p className="privacy-note">自动筛选可能保留规范前后的文字。请只粘贴可公开的规范清单，不要粘贴内部设计说明或涉密内容。</p>
+            <p className="import-message">浏览器先筛选疑似规范片段，服务端按规则查新，不调用大模型。</p>
+            <p className="privacy-note">建议只粘贴可公开的规范清单。</p>
 
             <div className="button-group">
                 <button
