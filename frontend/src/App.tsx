@@ -107,7 +107,7 @@ function App() {
     if (local.wasTrimmed) {
       setNotice({
         type: 'info',
-        text: `已在浏览器本地过滤无关正文，仅发送 ${local.candidateCount} 条疑似规范片段给模型解析（${local.originalLength} 字 → ${local.filteredLength} 字）。`,
+        text: `已在浏览器本地过滤无关正文，仅发送 ${local.candidateCount} 条疑似规范片段用于解析查新（${local.originalLength} 字 → ${local.filteredLength} 字）。`,
       });
     }
     setIsLoading(true);
