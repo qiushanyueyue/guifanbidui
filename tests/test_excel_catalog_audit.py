@@ -235,11 +235,14 @@ def test_unparseable_rows_are_conserved_and_document_candidates_are_traced(tmp_p
     pre_merge_seed = _pre_merge_seed(tmp_path)
     result = classify_unparseable_documents(catalog_path, seed_path=pre_merge_seed)
 
-    assert result.total_rows == 171
-    assert sum(result.summary.values()) == 171
+    # Row 1545 (《雄安轨道快线设计标准》DB1331/T 001-2021) was archived as
+    # unparseable only because of the space after "/T"; the code parser now
+    # reads it, so it is an ordinary standard rather than a numberless document.
+    assert result.total_rows == 170
+    assert sum(result.summary.values()) == 170
     assert result.summary == {
         "existing_normative_document": 155,
-        "staged_normative_document": 14,
+        "staged_normative_document": 13,
         "manual_review": 2,
     }
     assert set(result.summary) == {
@@ -250,7 +253,7 @@ def test_unparseable_rows_are_conserved_and_document_candidates_are_traced(tmp_p
     assert {row.excel_row for row in result.rows} == {
         row["excel_row"]
         for row in json.loads(Path("artifacts/excel_catalog_audit_20251011.json").read_text(encoding="utf-8"))["rows"]
-        if row["classification"] == "unparseable"
+        if row["classification"] == "unparseable" and row["excel_row"] != 1545
     }
 
     by_row = {row.excel_row: row for row in result.rows}
@@ -292,10 +295,10 @@ def test_merging_normative_candidates_does_not_change_ordinary_standards(tmp_pat
 
     additions = merge_normative_documents(payload, result)
 
-    assert len(additions) == 13
+    assert len(additions) == 12  # row 1545 now parses as a coded standard
     assert len(payload["standards"]) == 1738
     assert json.dumps(payload["standards"], ensure_ascii=False, sort_keys=True) == standards_before
-    assert len(payload["normative_documents"]) == 230
+    assert len(payload["normative_documents"]) == 229
     assert all(item["source_name"] == "excel_catalog_20251011" for item in additions)
     assert all(item["status"] == "unknown" for item in additions)
     assert all(item["verification_level"] == "unverified" for item in additions)

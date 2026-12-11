@@ -6,7 +6,7 @@ export const openCsresSearch = (keyword: string) => {
     // Create form
     const form = document.createElement('form');
     form.method = 'GET';
-    form.action = 'http://www.csres.com/s.jsp';
+    form.action = 'https://www.csres.com/s.jsp';
     form.acceptCharset = 'gb2312';
     form.target = '_blank';
     form.style.display = 'none';

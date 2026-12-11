@@ -69,7 +69,7 @@ export interface SearchResult {
     document_kind?: string | null;
 }
 
-export type MatchType = 'document_match' | 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
+export type MatchType = 'document_match' | 'exact' | 'revision_missing' | 'code_type_mismatch' | 'code_mismatch' | 'name_mismatch' | 'name_only' | 'obsolete' | 'replaced' | 'unknown' | 'not_found' | 'source_conflict'
     | 'code_incomplete' | 'version_unconfirmed' | 'ambiguous' | 'source_unavailable';
 
 export interface VerifyResponse {
@@ -194,8 +194,8 @@ export const api = {
         return response.data;
     },
 
-    exportStandards: async (standards: StandardInfo[]): Promise<Blob> => {
-        const response = await http.post(`/export`, { standards }, { responseType: 'blob', timeout: EXPORT_TIMEOUT_MS });
+    exportStandards: async (standards: StandardInfo[], replaceObsolete = false): Promise<Blob> => {
+        const response = await http.post(`/export`, { standards, replace_obsolete: replaceObsolete }, { responseType: 'blob', timeout: EXPORT_TIMEOUT_MS });
         return response.data;
     },
 

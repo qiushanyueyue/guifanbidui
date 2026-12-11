@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from itertools import combinations
 from datetime import datetime
 from typing import Any
 
@@ -23,6 +24,10 @@ from app.models.models import (
 )
 from app.services.standard_normalizer import (
     clean_standard_name,
+    code_identity,
+    code_year_aliases,
+    names_compatible,
+    comparable_name,
     normalized_name,
     parse_standard_edition,
     parse_standard_code,
@@ -58,6 +63,7 @@ class PublishReport:
     single_source: int
     cross_verified: int
     normative_documents: int
+    merged_duplicates: int = 0
 
 
 def _content_hash(payload: dict[str, Any]) -> str:
@@ -196,15 +202,58 @@ def _status_verified_at(rows: list[StagingStandardModel], verification: str) -> 
 def _code_aliases(code: str) -> set[str]:
     """Return conservative official-year aliases used by older catalogues."""
 
-    aliases = {code}
-    parsed = parse_standard_code(code)
-    if parsed is None or parsed.year is None:
-        return aliases
-    if len(parsed.year) == 4 and parsed.year.startswith("19"):
-        aliases.add(f"{parsed.prefix} {parsed.serial}-{parsed.year[2:]}")
-    elif len(parsed.year) == 2:
-        aliases.add(f"{parsed.prefix} {parsed.serial}-19{parsed.year}")
-    return aliases
+    return code_year_aliases(code) | {code}
+
+
+GroupKey = tuple[str, "str | None"]
+
+
+def _has_status(entries: list[tuple[StagingStandardModel, Any, str, Any]]) -> bool:
+    return any(normalize_status(entry[0].raw_status) != StandardStatus.UNKNOWN for entry in entries)
+
+
+def _all_names_compatible(names: list[str]) -> bool:
+    unique = list(dict.fromkeys(names))
+    return all(names_compatible(left, right) for left, right in combinations(unique, 2))
+
+
+def _merge_statusless_duplicates(groups: dict) -> dict[GroupKey, GroupKey]:
+    """Fold identity-only groups into the one status-bearing group they duplicate.
+
+    Catalogues without status (搜建筑) often omit the edition (“（2023年版）”),
+    keep the pre-2017 mandatory prefix (GB for GB/T) or print a two-digit year.
+    Published separately, such a row stays ``unknown`` forever beside the
+    verified record. A group is folded only when it carries no status at all,
+    exactly one status-bearing group has the same prefix family, serial and
+    year (and the same edition, unless the folded group has none), and every
+    name is compatible. Its evidence is kept as identity-only evidence.
+    """
+
+    status_keys = [key for key, entries in groups.items() if _has_status(entries)]
+    identities = {key: code_identity(key[0]) for key in status_keys}
+    merged: dict[GroupKey, GroupKey] = {}
+    for key in list(groups):
+        entries = groups[key]
+        if _has_status(entries):
+            continue
+        code, edition = key
+        identity = code_identity(code)
+        if identity is None or identity[2] is None:
+            continue
+        candidates = [
+            other for other in status_keys
+            if identities[other] == identity and (edition is None or other[1] == edition)
+        ]
+        if len(candidates) != 1:
+            continue
+        target = candidates[0]
+        names = [entry[2] for entry in groups[target]] + [entry[2] for entry in entries]
+        if not _all_names_compatible(names):
+            continue
+        groups[target].extend(entries)
+        del groups[key]
+        merged[key] = target
+    return merged
 
 
 def _find_relation_target(db: Session, code: str) -> StandardV2Model | None:
@@ -327,6 +376,7 @@ def publish_staging(db: Session, *, commit: bool = True) -> PublishReport:
         row.parse_status = "ok"
         row.parse_error = None
 
+    merged_identities = _merge_statusless_duplicates(groups)
     standards_by_identity = {
         (row.base_code, row.edition): row
         for row in db.query(StandardV2Model).all()
@@ -337,14 +387,21 @@ def publish_staging(db: Session, *, commit: bool = True) -> PublishReport:
         rows = [entry[0] for entry in entries]
         official_entries = [entry for entry in entries if entry[0].source_name in {"samr", "mohurd", "openstd"}]
         name_entries = official_entries or entries
-        names = {normalized_name(entry[2]): entry[2] for entry in name_entries}
-        if len(names) > 1:
+        # Titles that differ only by revision notes or punctuation, or by a
+        # near-identical spelling, are one document; anything else conflicts.
+        if not _all_names_compatible([entry[2] for entry in name_entries]):
             for row in rows:
                 _quarantine(db, row, "name_conflict", "同一编号和版本出现多个名称")
                 quarantined += 1
             continue
+        name_variant = len({comparable_name(entry[2]) for entry in name_entries}) > 1
+        status_entries = [
+            entry for entry in name_entries
+            if normalize_status(entry[0].raw_status) != StandardStatus.UNKNOWN
+        ]
+        preferred = max(status_entries or name_entries, key=lambda entry: (entry[0].fetched_at, entry[0].id))
         parsed = entries[0][1]
-        name = next(iter(names.values()))
+        name = preferred[2]
         # A previous pass may have classified the same source item as a
         # numberless document before its code was recovered from raw evidence.
         for source_name in {row.source_name for row in rows}:
@@ -355,7 +412,7 @@ def publish_staging(db: Session, *, commit: bool = True) -> PublishReport:
         edition = entries[0][3]
         revision_year = edition.revision_year
         status, verification, source_conflict, conflict_details = _status_decision(rows)
-        quality = "needs_review" if source_conflict else "publishable"
+        quality = "needs_review" if source_conflict or name_variant else "publishable"
         identity = (code, explicit_edition)
         existing = standards_by_identity.get(identity)
         if existing is None:
@@ -393,6 +450,46 @@ def publish_staging(db: Session, *, commit: bool = True) -> PublishReport:
         single_source += int(verification == "single_source")
         cross_verified += int(verification == "cross_verified")
 
+    db.flush()
+    merged_duplicates = 0
+    for duplicate_key, target_key in merged_identities.items():
+        duplicate = standards_by_identity.pop(duplicate_key, None)
+        target = standards_by_identity.get(target_key)
+        if duplicate is None or duplicate.id is None or target is None or duplicate is target:
+            continue
+        # Evidence-derived relations are rebuilt below; keep seeded/manual
+        # edges by moving them to the surviving record.
+        for relation in db.query(StandardV2RelationModel).filter(
+            (StandardV2RelationModel.source_standard_id == duplicate.id)
+            | (StandardV2RelationModel.target_standard_id == duplicate.id)
+        ).all():
+            if relation.evidence_staging_id is not None:
+                continue
+            source_id = target.id if relation.source_standard_id == duplicate.id else relation.source_standard_id
+            target_id = target.id if relation.target_standard_id == duplicate.id else relation.target_standard_id
+            if source_id == target_id:
+                db.delete(relation)
+                continue
+            clash = (
+                db.query(StandardV2RelationModel)
+                .filter(StandardV2RelationModel.source_standard_id == source_id)
+                .filter(StandardV2RelationModel.target_standard_id == target_id)
+                .filter(StandardV2RelationModel.relation_type == relation.relation_type)
+                .first()
+            )
+            if clash is not None and clash.evidence_staging_id is None:
+                db.delete(relation)
+                continue
+            if clash is not None:
+                db.delete(clash)
+                db.flush()
+            relation.source_standard_id = source_id
+            relation.target_standard_id = target_id
+        db.query(StandardV2SourceModel).filter(StandardV2SourceModel.standard_id == duplicate.id).delete(
+            synchronize_session=False
+        )
+        db.delete(duplicate)
+        merged_duplicates += 1
     db.flush()
     evidence_by_key = {
         (row.standard_id, row.staging_id): row
@@ -533,4 +630,5 @@ def publish_staging(db: Session, *, commit: bool = True) -> PublishReport:
         single_source=single_source,
         cross_verified=cross_verified,
         normative_documents=normative_documents,
+        merged_duplicates=merged_duplicates,
     )

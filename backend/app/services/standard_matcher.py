@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.services.standard_normalizer import normalize_standard_code, normalized_name
+from app.services.standard_normalizer import expand_year, normalize_standard_code, normalized_name
 from app.services.business_conclusion import business_conclusion, revision_requirement
 
 
@@ -30,7 +30,8 @@ def _code_family(code: str) -> tuple[str, str, str | None]:
         return "", "", None
     head, _, tail = canonical.partition(" ")
     number, sep, year = tail.rpartition("-")
-    return head.replace("/T", ""), number if sep else tail, year if sep else None
+    # CJJ 46-91 and CJJ 46-1991 cite the same edition.
+    return head.replace("/T", ""), number if sep else tail, expand_year(year) if sep else None
 
 
 def assess_standard_match(
@@ -93,6 +94,9 @@ def assess_standard_match(
             return MatchDecision("revision_missing", 0.95, citation, f"规范现行，但引用需采用{revision}")
     if not wanted_code and not wanted_name:
         return MatchDecision("unknown", 0.0, citation, "缺少可判定的编号或名称")
+    # Only name matched, no code provided — cannot confirm version or edition.
+    if not wanted_code:
+        return MatchDecision("name_only", 0.7, citation, "仅凭名称匹配，未提供编号，无法确认版次")
     if status == "unknown":
         return MatchDecision("exact", 1.0, citation, "引用与来源记录完全一致；规范状态暂无法确认")
     return MatchDecision("exact", 1.0, citation, f"引用一致；{business_conclusion(standard)}")

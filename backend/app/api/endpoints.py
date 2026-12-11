@@ -6,6 +6,8 @@ import hmac
 import io
 import logging
 import os
+import re
+import unicodedata
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
@@ -49,7 +51,7 @@ from app.services.detail_store import detail_evidence_query, read_details, sourc
 from app.services.reviewed_documents import document_number, find_reviewed_document
 from app.services.extractor import extract_standards_from_text
 from app.services.standard_matcher import assess_standard_match
-from app.services.business_conclusion import business_conclusion
+from app.services.business_conclusion import business_conclusion, revision_requirement
 from app.services.live_verification import (
     attempt_outcome,
     FAILURE_OUTCOMES,
@@ -758,6 +760,24 @@ def verify_standard(request: VerifyRequest, db: Session = Depends(get_db)):
     )
 
 
+def _citation_key(code: str) -> str:
+    return re.sub(r"\s", "", unicodedata.normalize("NFKC", code).upper()).translate(
+        str.maketrans("‐‑‒–—−", "------")
+    )
+
+
+def _single_replacement_code(result: SearchResult, match_type: str) -> str | None:
+    if (result.status not in {StandardStatus.ABOLISHED, StandardStatus.REPLACED}
+            or result.source_conflict or match_type in _STATUS_NOT_TRANSFERABLE
+            or match_type == "source_conflict"):
+        return None
+    target = (result.replaced_by or "").strip()
+    if (not re.fullmatch(r"[A-Z][A-Z0-9/ .-]*\d{1,6}[-:]\d{2,4}", target, re.I)
+            or _citation_key(target) == _citation_key(result.code)):
+        return None
+    return target
+
+
 @router.post("/export")
 def export_standards(request: ExportRequest, db: Session = Depends(get_db)):
     """Export review results as an Excel workbook using database-only lookups."""
@@ -765,7 +785,7 @@ def export_standards(request: ExportRequest, db: Session = Depends(get_db)):
     import xlsxwriter
 
     output = io.BytesIO()
-    workbook = xlsxwriter.Workbook(output, {"in_memory": True})
+    workbook = xlsxwriter.Workbook(output, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False})
     sheet = workbook.add_worksheet("规范查新结果")
     headers = [
         "原规范名称", "原规范编号", "匹配规范名称", "匹配规范编号", "当前修订版", "状态",
@@ -774,23 +794,73 @@ def export_standards(request: ExportRequest, db: Session = Depends(get_db)):
     for column, header in enumerate(headers):
         sheet.write(0, column, header)
     repo = _repo(db)
+    citation_sheet = workbook.add_worksheet("新版引用清单") if request.replace_obsolete else None
+    citation_row = 1
+    if citation_sheet is not None:
+        citation_sheet.write_row(0, 0, ["原规范编号", "输出规范名称", "输出规范编号", "修订版", "处理"])
+        citation_sheet.set_column(0, 4, 24)
+        citation_sheet.freeze_panes(1, 0)
+    replacement_cache = {}
+    usable_status = {StandardStatus.CURRENT, StandardStatus.PARTIALLY_AMENDED}
+    match_labels = {
+        "exact": "完全一致",
+        "revision_missing": "修订版需更新",
+        "code_type_mismatch": "标准属性错误",
+        "code_mismatch": "规范编号错误",
+        "name_mismatch": "规范名称错误",
+        "name_only": "仅名称匹配",
+        "obsolete": "已废止",
+        "replaced": "被替代",
+        "unknown": "暂无法确认",
+        "source_conflict": "来源冲突",
+        "code_incomplete": "编号缺少年份",
+        "version_unconfirmed": "版本待确认",
+        "not_found": "未找到",
+    }
     for row_number, item in enumerate(request.standards, start=1):
         standard = repo.get_by_code(db, item.code) if item.code else None
         if standard is None and item.name:
             matches = repo.search(db, item.name, limit=1)
             standard = matches[0] if matches else None
         if standard is None:
-            values = [item.name or "", item.code, "", "", "", "暂无法确认", "not_found", "", "", "", "", "", ""]
+            values = [item.name or "", item.code, "", "", "", "暂无法确认", "未找到", "", "", "", "", "", ""]
         else:
             result = _to_result(db, standard)
-            decision = assess_standard_match(input_code=item.code, input_name=item.name, standard=standard)
+            edition = item.edition or item.revision_year
+            input_code = f"{item.code}（{edition}）" if edition and edition not in (item.code or "") else item.code
+            decision = assess_standard_match(
+                input_code=input_code, input_name=item.name, standard=standard, replaced_by=result.replaced_by,
+            )
+            display_status = (
+                "暂无法确认"
+                if decision.match_type in _STATUS_NOT_TRANSFERABLE
+                else (result.status_label or status_label(result.status))
+            )
             source_urls = {source.name: source.url for source in result.sources}
             values = [
                 item.name or "", item.code, result.name, result.code, result.edition or result.revision_year or "",
-                result.status_label or status_label(result.status), decision.match_type, decision.recommended_citation,
+                display_status, match_labels.get(decision.match_type, decision.match_type), decision.recommended_citation,
                 result.implement_date or "", result.replaced_by or "", result.soujianzhu_url or "",
                 source_urls.get("csres") or "", result.last_verified_at.isoformat() if result.last_verified_at else "",
             ]
+            if citation_sheet is not None:
+                selected, selected_result, action = standard, result, "现行引用"
+                replacement = _single_replacement_code(result, decision.match_type)
+                if replacement:
+                    if replacement not in replacement_cache:
+                        target = repo.get_by_code(db, replacement)
+                        replacement_cache[replacement] = (target, _to_result(db, target)) if target else (None, None)
+                    selected, selected_result = replacement_cache[replacement]
+                    action = "采用明确替代标准"
+                if (selected_result is not None and selected_result.status in usable_status
+                        and not selected_result.source_conflict and selected_result.name
+                        and decision.match_type not in _STATUS_NOT_TRANSFERABLE
+                        and decision.match_type != "source_conflict"
+                        and (not replacement or _citation_key(replacement) == _citation_key(selected_result.code))):
+                    citation_sheet.write_row(citation_row, 0, [
+                        item.code, selected_result.name, selected_result.code, revision_requirement(selected) or "", action,
+                    ])
+                    citation_row += 1
         for column, value in enumerate(values):
             sheet.write(row_number, column, value)
     sheet.autofilter(0, 0, max(1, len(request.standards)), len(headers) - 1)
